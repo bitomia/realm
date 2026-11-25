@@ -58,8 +58,9 @@ func readDotEnv(dir string) (map[string]string, error) {
 	return env, nil
 }
 
-// expandEnvNode recursively expands ${VAR}/$VAR references found in scalar node values.
-// env variables take precedence over the ones defined in dotEnv.
+// expandEnvNode recursively expands ${VAR}/$VAR references.
+// env variables take precedence over the ones defined in dotEnv
+// and $$ escapes as a literal $.
 func expandEnvNode(node *yaml.Node, dotEnv map[string]string) error {
 	var missingEnvVars []string
 
@@ -70,6 +71,9 @@ func expandEnvNode(node *yaml.Node, dotEnv map[string]string) error {
 		}
 		if n.Kind == yaml.ScalarNode {
 			n.Value = os.Expand(n.Value, func(key string) string {
+				if key == "$" {
+					return "$"
+				}
 				val, ok := os.LookupEnv(key)
 				if !ok {
 					val, ok = dotEnv[key]

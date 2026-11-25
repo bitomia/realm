@@ -154,6 +154,19 @@ agent:
 	assert.Equal(t, config.Agent.ListenPort, 202123)
 }
 
+func TestConfig_EnvVarsEscapedDollar(t *testing.T) {
+	t.Setenv("TEST_REALM_LISTEN_ADDRESS", "127.0.0.1")
+	yaml := `
+agent:
+    listen_address: ${TEST_REALM_LISTEN_ADDRESS}
+    containerd_namespace: a$$1b$${TEST_REALM_LISTEN_ADDRESS}$$
+`
+	config, err := readConfigFromReader(bytes.NewBuffer([]byte(yaml)))
+	require.NoError(t, err)
+	assert.Equal(t, "127.0.0.1", config.Agent.ListenAddress)
+	assert.Equal(t, "a$1b${TEST_REALM_LISTEN_ADDRESS}$", config.Agent.ContainerdNamespace)
+}
+
 func TestConfig_DotEnv(t *testing.T) {
 	os.Unsetenv("TEST_REALM_DOTENV_PORT")
 	t.Setenv("TEST_REALM_DOTENV_DATA_PATH", "./from_env")
