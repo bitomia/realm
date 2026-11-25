@@ -146,9 +146,13 @@ func (p *ProcessDriver) Start(repository common.DeploymentsRepository, deploymen
 		cmd.Dir = *p.config.WorkingDir
 	}
 
+	return StartProcess(repository, deployment, cmd, "ProcessDriver.Start")
+}
+
+func StartProcess(repository common.DeploymentsRepository, deployment common.Deployment, cmd *exec.Cmd, caller string) error {
 	config := configPkg.Get()
 	if config == nil {
-		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Start", "deployment", deployment.ID, "error", "cannot retrieve config")
+		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", "cannot retrieve config")
 	}
 
 	stdoutPath := filepath.Join(config.DataPath, "logs", "ps", fmt.Sprintf("%s_stdout.log", deployment.LoadName))
@@ -156,26 +160,23 @@ func (p *ProcessDriver) Start(repository common.DeploymentsRepository, deploymen
 
 	stdoutFile, err := common.CreateLogFile(stdoutPath, 0755)
 	if err != nil {
-		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Start", "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create output log file: %v", err))
+		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create output log file: %v", err))
 	}
 
 	stderrFile, err := common.CreateLogFile(stderrPath, 0755)
 	if err != nil {
-		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Start", "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create error log file: %v", err))
+		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create error log file: %v", err))
 	}
 
 	cmd.Env = os.Environ()
 	cmd.Stdout = stdoutFile
 	cmd.Stderr = stderrFile
 
-	if p.config.WorkingDir != nil {
-		cmd.Dir = *p.config.WorkingDir
-	}
 	if err := cmd.Start(); err != nil {
-		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Start", "deployment", deployment.ID, "error", fmt.Sprintf("Failed to start process: %v", err))
+		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to start process: %v", err))
 	}
 
-	slog.Info("ProcessDriver.Start", "msg", "process started", "deployment", deployment.ID, "pid", cmd.Process.Pid)
+	slog.Info(caller, "msg", "process started", "deployment", deployment.ID, "pid", cmd.Process.Pid)
 
 	// Update metadata with PID and file paths
 	if err := common.UpdateDeploymentMetadata(repository, deployment.ID, func(metadata *ProcessEntryMetadata) error {
@@ -184,7 +185,7 @@ func (p *ProcessDriver) Start(repository common.DeploymentsRepository, deploymen
 		metadata.StderrPath = stderrPath
 		return nil
 	}); err != nil {
-		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Start", "deployment", deployment.ID, "error", fmt.Sprintf("Failed to update metadata: %v", err))
+		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to update metadata: %v", err))
 	}
 
 	if err := repository.UpdateStatus(deployment.ID, common.DeploymentStatus{StatusCode: common.DeploymentStatusRunning}); err != nil {
