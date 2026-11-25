@@ -77,6 +77,9 @@ var deploymentsState = &cobra.Command{
 			if len(state.ContainerNames) > 0 {
 				containerInfo = fmt.Sprintf(" [%s]", strings.Join(state.ContainerNames, ", "))
 			}
+			if len(state.IPAddresses) > 0 {
+				containerInfo += fmt.Sprintf(" ip %s", strings.Join(state.IPAddresses, ", "))
+			}
 			load := state.Load
 			color.White("%s (node %s) [%s]%s\n", color.CyanString(load.Name), color.YellowString(load.Node.Name), strings.TrimSpace(deploymentStatusStr), containerInfo)
 			prettyJSON(load, "name", "node")

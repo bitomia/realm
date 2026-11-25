@@ -52,7 +52,7 @@ func TestClientGetLoadsStates(t *testing.T) {
 			LoadName:         "web",
 			Driver:           "container",
 			DeploymentStatus: common.DeploymentStatus{StatusCode: common.DeploymentStatusRunning},
-			Metadata:         map[string]any{"container_name": "web-1"},
+			Metadata:         map[string]any{"container_name": "web-1", "ip_address": "10.0.1.5"},
 		}})
 	})
 	server := httptest.NewServer(mux)
@@ -84,6 +84,7 @@ func TestClientGetLoadsStates(t *testing.T) {
 	assert.True(t, web.Provisioned)
 	assert.Equal(t, common.DeploymentStatusRunning, web.Status.StatusCode)
 	assert.Equal(t, []string{"web-1"}, web.ContainerNames)
+	assert.Equal(t, []string{"10.0.1.5"}, web.IPAddresses)
 
 	assert.NoError(t, worker.Err)
 	assert.False(t, worker.Provisioned)

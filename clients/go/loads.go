@@ -23,6 +23,7 @@ type LoadState struct {
 	Provisioned    bool
 	Status         common.DeploymentStatus
 	ContainerNames []string
+	IPAddresses    []string
 }
 
 // LoadsDependency is an edge of the loads dependency graph.
@@ -154,8 +155,12 @@ func (c *Client) GetLoadsStates(loads map[string]*common.Load) []LoadState {
 		if deployments, exists := node.byLoad[load.Name]; exists {
 			state.Provisioned = true
 			for _, d := range deployments {
-				if name := containerName(d); name != "" {
+				name, ip := containerInfo(d)
+				if name != "" {
 					state.ContainerNames = append(state.ContainerNames, name)
+				}
+				if ip != "" {
+					state.IPAddresses = append(state.IPAddresses, ip)
 				}
 				state.Status = d.DeploymentStatus
 			}
@@ -165,22 +170,25 @@ func (c *Client) GetLoadsStates(loads map[string]*common.Load) []LoadState {
 	return states
 }
 
-// containerName extracts the container name from the metadata of a container deployment.
-func containerName(d dto.LoadDeployment) string {
+// containerInfo extracts the container name and IP address from the metadata
+// of a container deployment. The IP is empty when the container has no bridge
+// network.
+func containerInfo(d dto.LoadDeployment) (name string, ip string) {
 	if d.Driver != "container" || d.Metadata == nil {
-		return ""
+		return "", ""
 	}
 	metadataBytes, err := json.Marshal(d.Metadata)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	var metadata struct {
 		ContainerName string `json:"container_name"`
+		IPAddress     string `json:"ip_address"`
 	}
 	if err := json.Unmarshal(metadataBytes, &metadata); err != nil {
-		return ""
+		return "", ""
 	}
-	return metadata.ContainerName
+	return metadata.ContainerName, metadata.IPAddress
 }
 
 // LoadsDependencies returns the edges of the loads dependency graph.

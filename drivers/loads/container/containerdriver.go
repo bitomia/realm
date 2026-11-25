@@ -285,7 +285,8 @@ func (c *ContainerDriver) Start(repository common.DeploymentsRepository, deploym
 	if c.config.Network != nil && c.config.Network.Mode != "host" {
 		slog.Info("ContainerDriver.Start", "msg", "attaching network", "container", containerName, "network", c.config.Network.Network)
 
-		if _, _, _, err := network.StartNetwork(containerName, *c.config.Network); err != nil {
+		_, gw, ip, err := network.StartNetwork(containerName, *c.config.Network)
+		if err != nil {
 			err = fmt.Errorf("failed to attach network. rolling back: %s", err.Error())
 			slog.Error("ContainerDriver.Start", "msg", "failed to attach network", "error", err)
 
@@ -295,8 +296,14 @@ func (c *ContainerDriver) Start(repository common.DeploymentsRepository, deploym
 
 			return err
 		}
+		if gw != nil {
+			gwAddressPtr = &gw
+		}
+		if ip != nil {
+			ipAddressPtr = &ip
+		}
 
-		slog.Info("ContainerDriver.Start", "msg", "network attached successfully", "container", containerName)
+		slog.Info("ContainerDriver.Start", "msg", "network attached successfully", "container", containerName, "ip", ip)
 	}
 
 	if err := common.UpdateDeploymentMetadata(repository, deployment.ID, func(metadata *ContainerEntryMetadata) error {
