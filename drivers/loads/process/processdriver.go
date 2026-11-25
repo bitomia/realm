@@ -8,10 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/google/uuid"
@@ -333,7 +331,7 @@ func (p *ProcessDriver) UpdateStatus(r common.DeploymentsRepository, d common.De
 }
 
 func (p *ProcessDriver) StreamStdout(repository common.DeploymentsRepository, deployment common.Deployment, w io.Writer) error {
-	metadata, err := getProcessMetadata(deployment)
+	metadata, err := GetProcessMetadata(deployment)
 	if err != nil {
 		return err
 	}
@@ -346,7 +344,7 @@ func (p *ProcessDriver) StreamStdout(repository common.DeploymentsRepository, de
 }
 
 func (p *ProcessDriver) StreamStderr(repository common.DeploymentsRepository, deployment common.Deployment, w io.Writer) error {
-	metadata, err := getProcessMetadata(deployment)
+	metadata, err := GetProcessMetadata(deployment)
 	if err != nil {
 		return err
 	}
@@ -359,7 +357,7 @@ func (p *ProcessDriver) StreamStderr(repository common.DeploymentsRepository, de
 }
 
 func (p *ProcessDriver) ReadStdout(repository common.DeploymentsRepository, deployment common.Deployment, offset int64) ([]byte, int64, error) {
-	metadata, err := getProcessMetadata(deployment)
+	metadata, err := GetProcessMetadata(deployment)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -372,7 +370,7 @@ func (p *ProcessDriver) ReadStdout(repository common.DeploymentsRepository, depl
 }
 
 func (p *ProcessDriver) ReadStderr(repository common.DeploymentsRepository, deployment common.Deployment, offset int64) ([]byte, int64, error) {
-	metadata, err := getProcessMetadata(deployment)
+	metadata, err := GetProcessMetadata(deployment)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -385,7 +383,7 @@ func (p *ProcessDriver) ReadStderr(repository common.DeploymentsRepository, depl
 }
 
 func retrieveProcess(deployment common.Deployment) (*process.Process, error) {
-	metadata, err := getProcessMetadata(deployment)
+	metadata, err := GetProcessMetadata(deployment)
 	if err != nil {
 		return nil, nil
 	}
@@ -393,25 +391,10 @@ func retrieveProcess(deployment common.Deployment) (*process.Process, error) {
 		return nil, nil
 	}
 
-	p, err := os.FindProcess(metadata.Pid)
-	if err != nil {
-		return nil, err
-	}
-
-	if runtime.GOOS != "windows" {
-		// On Unix systems, FindProcess always succeeds and returns a Process
-		// for the given pid, regardless of whether the process exists. To test whether
-		// the process actually exists, see whether p.Signal(syscall.Signal(0)) reports
-		// an error.
-		if err := p.Signal(syscall.Signal(0)); err != nil {
-			return nil, err
-		}
-	}
-
-	return process.NewProcess(int32(metadata.Pid))
+	return common.RetrieveProcess(metadata.Pid)
 }
 
-func getProcessMetadata(d common.Deployment) (*ProcessEntryMetadata, error) {
+func GetProcessMetadata(d common.Deployment) (*ProcessEntryMetadata, error) {
 	var metadata ProcessEntryMetadata
 	if tmp, err := json.Marshal(d.Metadata); err != nil {
 		slog.Error("ProcessDriver.getMetadata", "error", "error on marshaling metadata", "deployment", d.ID)

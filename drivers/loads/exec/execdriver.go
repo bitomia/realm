@@ -3,6 +3,7 @@ package process
 import (
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -130,7 +131,8 @@ func (s *ExecDriver) Start(repository common.DeploymentsRepository, deployment c
 	cmd.Stdout.(*os.File).Close()
 	cmd.Stderr.(*os.File).Close()
 
-	if waitErr != nil {
+	var exitErr *exec.ExitError
+	if waitErr != nil && (!errors.As(waitErr, &exitErr) || exitErr.Exited()) {
 		if err := common.SetDeploymentError(repository, deployment, "ExecDriver.Start", "deployment", deployment.ID, "error", waitErr); err != nil {
 			return err
 		}
@@ -140,6 +142,41 @@ func (s *ExecDriver) Start(repository common.DeploymentsRepository, deployment c
 	slog.Info("ExecDriver.Start", "msg", "command completed", "deployment", deployment.ID)
 
 	return repository.UpdateStatus(deployment.ID, common.DeploymentStatus{StatusCode: common.DeploymentStatusStopped})
+}
+
+func (s *ExecDriver) Stop(repository common.DeploymentsRepository, deployment common.Deployment) error {
+	return s.signal(repository, deployment, "ExecDriver.Stop", false)
+}
+
+func (s *ExecDriver) Kill(repository common.DeploymentsRepository, deployment common.Deployment) error {
+	return s.signal(repository, deployment, "ExecDriver.Kill", true)
+}
+
+func (s *ExecDriver) signal(repository common.DeploymentsRepository, deployment common.Deployment, caller string, kill bool) error {
+	metadata, err := process.GetProcessMetadata(deployment)
+	if err != nil || metadata.Pid == 0 {
+		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Errorf("process not found in store for deployment %s", deployment.ID))
+	}
+
+	proc, err := common.RetrieveProcess(metadata.Pid)
+	if err != nil {
+		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Errorf("process %d not found: %w", metadata.Pid, err))
+	}
+
+	slog.Info(caller, "msg", "signaling process tree", "deployment", deployment.ID, "pid", metadata.Pid, "kill", kill)
+
+	for _, p := range common.ProcessTree(proc) {
+		if kill {
+			err = p.Kill()
+		} else {
+			err = p.Terminate()
+		}
+		if err != nil && p.Pid == proc.Pid {
+			return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Errorf("failed to signal process %d: %w", p.Pid, err))
+		}
+	}
+
+	return nil
 }
 
 func (s *ExecDriver) shellArgs() []string {

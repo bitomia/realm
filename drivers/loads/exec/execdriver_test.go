@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -18,17 +20,34 @@ import (
 
 type fakeRepository struct {
 	common.DeploymentsRepository
+	mu       sync.Mutex
 	statuses []common.DeploymentStatus
 	metadata any
 }
 
 func (r *fakeRepository) UpdateStatus(id common.DeploymentID, status common.DeploymentStatus) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.statuses = append(r.statuses, status)
 	return nil
 }
 
 func (r *fakeRepository) UpdateMetadata(id common.DeploymentID, updateFn func(metadata any) error) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return updateFn(&r.metadata)
+}
+
+func (r *fakeRepository) Statuses() []common.DeploymentStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.statuses)
+}
+
+func (r *fakeRepository) Metadata() any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.metadata
 }
 
 func TestNewExecDriverValidation(t *testing.T) {
