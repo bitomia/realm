@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"path"
+	"slices"
 	"syscall"
 
 	containerd "github.com/containerd/containerd/v2/client"
@@ -249,6 +250,20 @@ func (c *ContainerDriver) Start(repository common.DeploymentsRepository, deploym
 		WorkingDir:  c.config.WorkingDir,
 		// Name volumes after the load, not the container, so data survives restarts
 		VolumePrefix: deployment.LoadName,
+	}
+
+	if n := c.config.Network; n != nil && n.Mode != "host" && n.DNS {
+		resolvConf, err := network.PrepareResolvConf()
+		if err != nil {
+			err = fmt.Errorf("failed to prepare resolv.conf: %s", err.Error())
+			slog.Error("ContainerDriver.Start", "error", err)
+			return repository.UpdateStatus(deployment.ID, common.DeploymentStatus{StatusCode: common.DeploymentStatusError, Reason: err.Error()})
+		}
+		createOpts.BindMounts = append(slices.Clone(createOpts.BindMounts), dto.BindMount{
+			Source:      resolvConf,
+			Destination: "/etc/resolv.conf",
+			ReadOnly:    true,
+		})
 	}
 
 	// Prepare extra OCI spec options for host networking if needed

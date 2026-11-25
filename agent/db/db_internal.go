@@ -53,6 +53,30 @@ func (db *AgentDB) networkKey(container string) (string, error) {
 	return path.Join(agentId, networkPrefix, container), nil
 }
 
+func (db *AgentDB) containersKey() (string, error) {
+	agentId, err := id.GetAgentId()
+	if err != nil {
+		return "", err
+	}
+	return path.Join(agentId, containerPrefix) + "/", nil
+}
+
+func (db *AgentDB) networksKey() (string, error) {
+	agentId, err := id.GetAgentId()
+	if err != nil {
+		return "", err
+	}
+	return path.Join(agentId, networkPrefix) + "/", nil
+}
+
+func (db *AgentDB) healthStatusesKey() (string, error) {
+	agentId, err := id.GetAgentId()
+	if err != nil {
+		return "", err
+	}
+	return path.Join(agentId, healthPrefix) + "/", nil
+}
+
 func (db *AgentDB) subnetKey(network string) (string, error) {
 	agentId, err := id.GetAgentId()
 	if err != nil {

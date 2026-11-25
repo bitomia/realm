@@ -15,7 +15,11 @@ type Container struct {
 }
 
 func (db *AgentDB) GetAllContainers() ([]Container, error) {
-	data, err := db.getPrefix(containerPrefix)
+	key, err := db.containersKey()
+	if err != nil {
+		return nil, err
+	}
+	data, err := db.getPrefix(key)
 	if err != nil {
 		slog.Error("Error on GetAllContainers", "error", err.Error())
 		return nil, err

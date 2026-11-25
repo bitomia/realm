@@ -2,6 +2,7 @@ package dns
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -9,13 +10,30 @@ import (
 	"sync"
 
 	"github.com/miekg/dns"
+	"github.com/vishvananda/netlink"
 
 	"github.com/bitomia/realm/agent/db"
 )
 
+// The agent DNS server listens on:
+//   - all address on hostPort, to query it from the host
+//     (dig @127.0.0.1 -p 15353 <load>.realm)
+//   - port 53 of Address, where containers send their queries
+const (
+	hostPort  = 15353
+	ifaceName = "realm-dns0"
+)
+
+var Address = net.IPv4(169, 254, 53, 53)
+
+// listener is a DNS server on one address, over UDP and TCP.
+type listener struct {
+	udp *dns.Server
+	tcp *dns.Server
+}
+
 var (
-	udpServer *dns.Server
-	tcpServer *dns.Server
+	listeners []*listener
 	serverMu  sync.Mutex
 )
 
@@ -109,32 +127,95 @@ func UnregisterContainerDNS(containerName string) error {
 	return database.DeleteDNSRecord(key)
 }
 
+func listen(addr string) (*listener, error) {
+	ctx := context.Background()
+	lc := &net.ListenConfig{}
+	pc, err := lc.ListenPacket(ctx, "udp", addr)
+	if err != nil {
+		return nil, err
+	}
+
+	l, err := lc.Listen(ctx, "tcp", addr)
+	if err != nil {
+		_ = pc.Close()
+		return nil, err
+	}
+
+	// Wait for both servers to be serving
+	started := make(chan struct{}, 2)
+	failed := make(chan error, 2)
+	notify := func() { started <- struct{}{} }
+	ln := &listener{
+		udp: &dns.Server{PacketConn: pc, Net: "udp", NotifyStartedFunc: notify},
+		tcp: &dns.Server{Listener: l, Net: "tcp", NotifyStartedFunc: notify},
+	}
+
+	for _, srv := range []*dns.Server{ln.udp, ln.tcp} {
+		go func() {
+			if err := srv.ActivateAndServe(); err != nil {
+				slog.Error("DNS server stopped", "addr", addr, "net", srv.Net, "error", err)
+				failed <- err
+			}
+		}()
+	}
+	for range 2 {
+		select {
+		case <-started:
+		case err := <-failed:
+			_ = ln.shutdown(ctx)
+			_ = pc.Close()
+			_ = l.Close()
+			return nil, err
+		}
+	}
+
+	slog.Info("DNS server listening", "addr", addr)
+	return ln, nil
+}
+
+func (ln *listener) shutdown(ctx context.Context) error {
+	return errors.Join(ln.udp.ShutdownContext(ctx), ln.tcp.ShutdownContext(ctx))
+}
+
+func setupInterface() error {
+	link, err := netlink.LinkByName(ifaceName)
+	if err != nil {
+		if _, ok := errors.AsType[netlink.LinkNotFoundError](err); !ok {
+			return err
+		}
+
+		link = &netlink.Dummy{Name: ifaceName}
+		if err := netlink.LinkAdd(link); err != nil {
+			return fmt.Errorf("failed to create %s: %w", ifaceName, err)
+		}
+	}
+
+	addr := &netlink.Addr{IPNet: &net.IPNet{IP: Address, Mask: net.CIDRMask(32, 32)}}
+	if err := netlink.AddrReplace(link, addr); err != nil {
+		return fmt.Errorf("failed to add %s to %s: %w", Address, ifaceName, err)
+	}
+
+	return netlink.LinkSetUp(link)
+}
+
 func Initialize() error {
 	serverMu.Lock()
 	defer serverMu.Unlock()
 
 	dns.HandleFunc(".", HandleDNSRequest)
 
-	udpServer = &dns.Server{Addr: ":15353", Net: "udp"}
-	tcpServer = &dns.Server{Addr: ":15353", Net: "tcp"}
+	if err := setupInterface(); err != nil {
+		return fmt.Errorf("DNS interface: %w", err)
+	}
 
-	errChan := make(chan error, 2)
-
-	go func() {
-		slog.Info("Starting DNS server on :15353 (UDP)")
-		if err := udpServer.ListenAndServe(); err != nil {
-			slog.Error("Failed to start DNS server", "error", err)
-			errChan <- err
+	for _, addr := range []string{fmt.Sprintf(":%d", hostPort), net.JoinHostPort(Address.String(), "53")} {
+		ln, err := listen(addr)
+		if err != nil {
+			return fmt.Errorf("DNS server on %s: %w", addr, err)
 		}
-	}()
 
-	go func() {
-		slog.Info("Starting DNS server on port :15353 (TCP)")
-		if err := tcpServer.ListenAndServe(); err != nil {
-			slog.Error("Failed to start DNS server", "error", err)
-			errChan <- err
-		}
-	}()
+		listeners = append(listeners, ln)
+	}
 
 	return nil
 }
@@ -143,30 +224,12 @@ func Shutdown(ctx context.Context) error {
 	serverMu.Lock()
 	defer serverMu.Unlock()
 
-	var firstErr error
-
-	if udpServer != nil {
-		slog.Info("Shutting down DNS server (UDP)")
-		if err := udpServer.ShutdownContext(ctx); err != nil {
-			slog.Error("Error shutting down UDP DNS server", "error", err)
-			if firstErr == nil {
-				firstErr = err
-			}
-		}
-		udpServer = nil
+	var errs []error
+	for _, ln := range listeners {
+		errs = append(errs, ln.shutdown(ctx))
 	}
-
-	if tcpServer != nil {
-		slog.Info("Shutting down DNS server (TCP)")
-		if err := tcpServer.ShutdownContext(ctx); err != nil {
-			slog.Error("Error shutting down TCP DNS server", "error", err)
-			if firstErr == nil {
-				firstErr = err
-			}
-		}
-		tcpServer = nil
-	}
+	listeners = nil
 
 	slog.Info("DNS servers stopped")
-	return firstErr
+	return errors.Join(errs...)
 }

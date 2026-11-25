@@ -3,7 +3,6 @@ package network
 import (
 	"context"
 	"crypto/sha1"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -16,11 +15,8 @@ import (
 	"slices"
 	"strings"
 
-	containerd "github.com/containerd/containerd/v2/client"
-	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containernetworking/cni/libcni"
 	types100 "github.com/containernetworking/cni/pkg/types/100"
-	"github.com/opencontainers/runtime-spec/specs-go"
 	"github.com/vishvananda/netlink"
 
 	"github.com/bitomia/realm/agent/config"
@@ -145,29 +141,6 @@ func removeStaleBridge(bridgeName string, subnet string) {
 	}
 }
 
-// deriveGatewayFromSubnet extracts the gateway IP from a subnet CIDR (e.g., "10.5.0.0/24" -> "10.5.0.1")
-func deriveGatewayFromSubnet(subnet string) string {
-	_, ipNet, err := net.ParseCIDR(subnet)
-	if err != nil {
-		slog.Warn("Failed to parse subnet CIDR, using fallback", "subnet", subnet, "error", err)
-		return "10.0.1.1"
-	}
-
-	// Get the network address and add 1 to get the gateway
-	ip := ipNet.IP.To4()
-	if ip == nil {
-		slog.Warn("Subnet is not IPv4, using fallback", "subnet", subnet)
-		return "10.0.1.1"
-	}
-
-	// Gateway is typically the first usable IP in the subnet (network address + 1)
-	gateway := make(net.IP, 4)
-	copy(gateway, ip)
-	gateway[3]++
-
-	return gateway.String()
-}
-
 // meshNetworks returns the networks routed over the mesh interface, or none
 // when the node is not in a mesh.
 func meshNetworks() []*net.IPNet {
@@ -229,9 +202,6 @@ func createNetworkConfig(network string, subnet string, ipMask bool, portmaps []
 		routeEntries = append(routeEntries, fmt.Sprintf(`{ "dst": "%s" }`, r))
 	}
 
-	// Derive the gateway IP from the subnet for DNS nameserver
-	gatewayIP := deriveGatewayFromSubnet(subnet)
-
 	return fmt.Sprintf(`
 {
     "cniVersion": "1.0.0",
@@ -263,7 +233,7 @@ func createNetworkConfig(network string, subnet string, ipMask bool, portmaps []
         }%s
     ]
 }
-`, network, network, ipMaskStr, subnet, strings.Join(routeEntries, ",\n                    "), gatewayIP, portmapConfig)
+`, network, network, ipMaskStr, subnet, strings.Join(routeEntries, ",\n                    "), dns.Address, portmapConfig)
 }
 
 func generateInterfaceName(containerID string) string {
@@ -447,50 +417,26 @@ func StartNetwork(containerName string, netConfig dto.NetworkConfig) (map[string
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("failed to persist net config: %s", err.Error())
 		}
-
-		if netConfig.DNS {
-			if gw != nil {
-				slog.Info("Updating resolv.conf for container", "container", containerName, "pid", pid, "gw", gw)
-				resolvConfContent := fmt.Sprintf("nameserver %s\nnameserver 8.8.8.8\nnameserver 8.8.4.4\n", gw)
-				if err := WriteStringToResolvConf(ctx, task, resolvConfContent); err != nil {
-					return nil, nil, nil, fmt.Errorf("error writing resolv.conf for container %s: %w", containerName, err)
-				}
-			} else {
-				slog.Warn("Cannot update resolv.conf for container", "container", containerName, "pid", pid)
-			}
-		}
 	}
 
 	return networkConfigs, gw, ip.IP, nil
 }
 
-func WriteStringToResolvConf(ctx context.Context, task containerd.Task, content string) error {
-	// Try to clean-up any other write-resolv process
-	oldExecProcess, err := task.LoadProcess(ctx, "write-resolv", cio.NewAttach(cio.WithStdio))
-	if err == nil && oldExecProcess != nil {
-		_, _ = oldExecProcess.Delete(ctx)
+// PrepareResolvConf writes the resolv.conf of bridge networks on the host and
+// returns its path. Containers bind-mount it at /etc/resolv.conf when they are
+// created. The nameserver is the agent DNS server address.
+func PrepareResolvConf() (string, error) {
+	dir := config.Get().DataPath
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("failed to create %s: %w", dir, err)
 	}
 
-	// Use base64 encoding to safely pass content without shell injection
-	encoded := base64.StdEncoding.EncodeToString([]byte(content))
-
-	// Now create and execute a new write-resolv process
-	execProcess, err := task.Exec(ctx, "write-resolv", &specs.Process{
-		Args: []string{"/bin/sh", "-c", fmt.Sprintf("echo %s | base64 -d > /etc/resolv.conf", encoded)},
-		Cwd:  "/",
-	}, cio.NewCreator(cio.WithStdio))
-	if err != nil {
-		return err
+	path := filepath.Join(dir, "resolv.conf")
+	content := fmt.Sprintf("nameserver %s\n", dns.Address)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return "", fmt.Errorf("failed to write %s: %w", path, err)
 	}
-	defer func() { _, _ = execProcess.Delete(ctx) }()
-
-	if err := execProcess.Start(ctx); err != nil {
-		return err
-	}
-
-	// Wait for the exec process to finish
-	_, err = execProcess.Wait(ctx)
-	return err
+	return path, nil
 }
 
 func DeleteNetwork(containerName string) error {

@@ -54,7 +54,11 @@ func (db *AgentDB) GetHealthStatus(hostname string) (HealthStatus, error) {
 }
 
 func (db *AgentDB) GetAllHealthStatuses() ([]HealthStatus, error) {
-	data, err := db.getPrefix(healthPrefix)
+	key, err := db.healthStatusesKey()
+	if err != nil {
+		return nil, err
+	}
+	data, err := db.getPrefix(key)
 	if err != nil {
 		slog.Error("Error on GetAllHealthStatuses", "error", err.Error())
 		return nil, err

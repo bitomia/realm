@@ -111,14 +111,6 @@ func TestContainer_GetAll(t *testing.T) {
 
 	containers, err = db.GetAllContainers()
 	assert.NoError(t, err)
-
-	// Note: GetAllContainers uses containerPrefix which doesn't include agent ID,
-	// so it won't find containers stored with agent ID prefix
-	// This is a known limitation of the current implementation
-	if len(containers) == 0 {
-		t.Skip("GetAllContainers doesn't work with agent ID prefixes - skipping test")
-	}
-
 	assert.Len(t, containers, 2)
 
 	// Verify containers are in the list
@@ -287,10 +279,6 @@ func TestNetConfig_IsHostIfaceUsed(t *testing.T) {
 	used, err := db.IsHostIfaceUsedExceptForContainer("veth0", "container2")
 	assert.NoError(t, err)
 
-	// Note: IsHostIfaceUsedExceptForContainer uses networkPrefix which doesn't include agent ID
-	if !used {
-		t.Skip("IsHostIfaceUsedExceptForContainer doesn't work with agent ID prefixes - skipping test")
-	}
 	assert.True(t, used)
 
 	// Check if veth0 is used by the same container (should return false)
@@ -396,12 +384,6 @@ func TestHealthStatus_GetAll(t *testing.T) {
 
 	statuses, err := db.GetAllHealthStatuses()
 	assert.NoError(t, err)
-
-	// Note: GetAllHealthStatuses uses healthPrefix which doesn't include agent ID
-	if len(statuses) == 0 {
-		t.Skip("GetAllHealthStatuses doesn't work with agent ID prefixes - skipping test")
-	}
-
 	assert.Len(t, statuses, 2)
 
 	hostnames := make(map[string]bool)
@@ -482,4 +464,22 @@ func TestNetConfig_ContainerNamePrefix(t *testing.T) {
 	configs, err = db.GetNetConfigs("web")
 	require.NoError(t, err)
 	assert.Empty(t, configs)
+}
+
+func TestNetConfig_NetworkContainerCount(t *testing.T) {
+	db, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	require.NoError(t, db.AddNetConfig("net", "web", []byte("{}"), []byte("{}"), "eth0", "net"))
+	require.NoError(t, db.AddNetConfig("net", "web-db", []byte("{}"), []byte("{}"), "eth0", "net"))
+	require.NoError(t, db.AddNetConfig("other", "worker", []byte("{}"), []byte("{}"), "eth0", "other"))
+
+	count, err := db.GetNetworkContainerCount("net")
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
+
+	require.NoError(t, db.DeleteAllNetConfigs("web"))
+	count, err = db.GetNetworkContainerCount("net")
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
 }

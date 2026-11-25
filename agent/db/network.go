@@ -64,7 +64,11 @@ func (db *AgentDB) AddNetConfig(network string, container string, config []byte,
 }
 
 func (db *AgentDB) IsHostIfaceUsedExceptForContainer(hostIface string, container string) (bool, error) {
-	data, err := db.getPrefix(networkPrefix)
+	networksKey, err := db.networksKey()
+	if err != nil {
+		return false, err
+	}
+	data, err := db.getPrefix(networksKey)
 	if err != nil {
 		return false, err
 	}
@@ -177,7 +181,11 @@ func (db *AgentDB) ReleaseSubnet(network string) error {
 
 // GetNetworkContainerCount returns the number of containers using a network
 func (db *AgentDB) GetNetworkContainerCount(network string) (int, error) {
-	data, err := db.getPrefix(networkPrefix)
+	networksKey, err := db.networksKey()
+	if err != nil {
+		return 0, err
+	}
+	data, err := db.getPrefix(networksKey)
 	if err != nil {
 		return 0, err
 	}
