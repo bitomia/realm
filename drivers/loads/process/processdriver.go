@@ -146,7 +146,17 @@ func (p *ProcessDriver) Start(repository common.DeploymentsRepository, deploymen
 		cmd.Dir = *p.config.WorkingDir
 	}
 
-	return StartProcess(repository, deployment, cmd, "ProcessDriver.Start")
+	err := StartProcess(repository, deployment, cmd, "ProcessDriver.Start")
+
+	if cmd.Process != nil {
+		go func() {
+			_ = cmd.Wait()
+			cmd.Stdout.(*os.File).Close()
+			cmd.Stderr.(*os.File).Close()
+		}()
+	}
+
+	return err
 }
 
 func StartProcess(repository common.DeploymentsRepository, deployment common.Deployment, cmd *exec.Cmd, caller string) error {
