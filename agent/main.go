@@ -99,6 +99,10 @@ func Start(cfg *config.Config, purgeDB bool, onReady func()) {
 	slog.Info("Initializing agent", "version", config.GetVersion(), "id", agentId)
 	slog.Debug("Agent configuration", "config", *cfg)
 
+	if err := dns.Initialize(); err != nil {
+		slog.Warn("DNS not started", "warn", err.Error())
+	}
+
 	capabilities.Initialize(cfg)
 	caps := capabilities.Get()
 	caps.Print()
@@ -124,11 +128,6 @@ func Start(cfg *config.Config, purgeDB bool, onReady func()) {
 	// Restore the node name loaded in a previous run for OpenTelemetry
 	if self, err := db.NodesRepository.GetSelf(); err == nil {
 		otel.SetNodeName(self.Name)
-	}
-
-	if err := dns.Initialize(); err != nil {
-		slog.Error("DNS initialization failed", "error", err.Error())
-		os.Exit(1)
 	}
 
 	healthPublisher := health.GetHealthPublisher()

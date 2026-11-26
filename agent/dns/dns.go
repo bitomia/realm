@@ -35,7 +35,15 @@ type listener struct {
 var (
 	listeners []*listener
 	serverMu  sync.Mutex
+	enabled   bool
 )
+
+func IsEnabled() bool {
+	serverMu.Lock()
+	defer serverMu.Unlock()
+
+	return enabled
+}
 
 func forwardRequest(w dns.ResponseWriter, r *dns.Msg) {
 	client := new(dns.Client)
@@ -201,6 +209,7 @@ func setupInterface() error {
 func Initialize() error {
 	serverMu.Lock()
 	defer serverMu.Unlock()
+	enabled = false
 
 	dns.HandleFunc(".", HandleDNSRequest)
 
@@ -213,10 +222,10 @@ func Initialize() error {
 		if err != nil {
 			return fmt.Errorf("DNS server on %s: %w", addr, err)
 		}
-
 		listeners = append(listeners, ln)
 	}
 
+	enabled = true
 	return nil
 }
 

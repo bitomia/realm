@@ -1,6 +1,7 @@
 ## 0.3.0
 
 - Client generates now a plan file with the planned state of the cluster
+- New 'exec' driver to run scripts on completion
 - New 'plan' command added to generate the plan
 - New 'start' command added to power-on nodes and apply the plan
 - New 'stop' command added to stop loads and power-off nodes

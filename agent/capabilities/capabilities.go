@@ -6,6 +6,7 @@ import (
 	"github.com/containerd/errdefs"
 
 	"github.com/bitomia/realm/agent/containers"
+	"github.com/bitomia/realm/agent/dns"
 	"github.com/bitomia/realm/agent/network"
 	"github.com/bitomia/realm/agent/volumes"
 	"github.com/bitomia/realm/common/config"
@@ -18,6 +19,8 @@ type SystemCapabilities struct {
 	containersEngine bool
 	// Can use github.com/bitomia/realm/agent/network
 	containersNetworking bool
+	// Can use DNS containers discovery
+	containersDiscovery bool
 	// Can use github.com/bitomia/realm/agent/volumes
 	volumes bool
 	// Can use github.com/bitomia/realm/agent/volumes zfs
@@ -34,7 +37,8 @@ func Initialize(cfg *config.Config) {
 		return
 	}
 
-	systemCaps = &SystemCapabilities{false, false, false, false}
+	systemCaps = &SystemCapabilities{false, false, false, false, false}
+	systemCaps.containersDiscovery = dns.IsEnabled()
 	systemCaps.evalContainersEngine()
 	systemCaps.evalContainersNetworking()
 	systemCaps.evalVolumes(cfg)
@@ -43,6 +47,7 @@ func Initialize(cfg *config.Config) {
 func (c SystemCapabilities) Print() {
 	slog.Info("Capability", "type", "containers engine", "value", c.containersEngine)
 	slog.Info("Capability", "type", "container network interfaces", "value", c.containersNetworking)
+	slog.Info("Capability", "type", "containers discovery", "value", c.containersDiscovery)
 	slog.Info("Capability", "type", "volumes", "value", c.volumes)
 	slog.Info("Capability", "type", "ZFS volumes", "value", c.volumesZFS)
 }
