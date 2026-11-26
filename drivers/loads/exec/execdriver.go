@@ -89,16 +89,6 @@ func (s *ExecDriver) Provision(nodeDriver common.NodeDriver, repository common.D
 		}
 	}
 
-	deployments, err := repository.GetByLoadAndStatus(loadName, common.DeploymentStatusRunning)
-	if err != nil {
-		slog.Error("ExecDriver.Provision", "msg", "Error on GetByLoadAndStatus", "error", err.Error())
-		return uuid.Nil, err
-	}
-
-	if len(deployments) > 0 {
-		return uuid.Nil, fmt.Errorf("load for ExecDriver already running: %s", loadName)
-	}
-
 	did, err := repository.Create(loadName, s, common.DeploymentStatus{StatusCode: common.DeploymentStatusReady}, process.ProcessEntryMetadata{})
 	if err != nil {
 		slog.Error("ExecDriver.Provision", "msg", "failed to create deployment", "error", err)

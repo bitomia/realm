@@ -111,17 +111,6 @@ func (p *ProcessDriver) Provision(nodeDriver common.NodeDriver, repository commo
 		}
 	}
 
-	// Check for existing running deployments (only running ones should block)
-	deployments, err := repository.GetByLoadAndStatus(loadName, common.DeploymentStatusRunning)
-	if err != nil {
-		slog.Error("ProcessDriver.Provision", "msg", "Error on GetByLoadAndStatus", "error", err.Error())
-		return uuid.Nil, err
-	}
-
-	if len(deployments) > 0 {
-		return uuid.Nil, fmt.Errorf("load for ProcessDriver already running: %s", loadName)
-	}
-
 	// Create deployment in "provisioned" state
 	did, err := repository.Create(loadName, p, common.DeploymentStatus{StatusCode: common.DeploymentStatusReady}, ProcessEntryMetadata{})
 	if err != nil {
