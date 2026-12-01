@@ -16,7 +16,7 @@ func checkNodeConfig(repository common.NodesRepository, node *common.Node) error
 		case !node.SameNodeStaticConfig(&current.Node):
 			return common.ErrNodeConfigMismatch
 		case !node.SameLoadsConfig(&current.Node):
-			return common.ErrNodeLoadsMismatch
+			return common.ErrNodeLoadsConfigMismatch
 		case !node.SameNodeLiveConfig(&current.Node):
 			return common.ErrNodeLiveConfigMismatch
 		default:

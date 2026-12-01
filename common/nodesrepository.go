@@ -30,11 +30,11 @@ func (e *NodeEntry) UnmarshalJSON(data []byte) error {
 }
 
 var (
-	ErrNodeNotConfigured      = errors.New("node not configured")
-	ErrNodeAlreadyConfigured  = errors.New("node already configured")
-	ErrNodeConfigMismatch     = errors.New("node already configured with a different config")
-	ErrNodeLoadsMismatch      = fmt.Errorf("%w: loads differ", ErrNodeConfigMismatch)
-	ErrNodeLiveConfigMismatch = fmt.Errorf("%w: only timeout or registries differ", ErrNodeConfigMismatch)
+	ErrNodeNotConfigured       = errors.New("node not configured")
+	ErrNodeAlreadyConfigured   = errors.New("node already configured")
+	ErrNodeConfigMismatch      = errors.New("node already configured with a different config")
+	ErrNodeLoadsConfigMismatch = fmt.Errorf("%w: loads differ", ErrNodeConfigMismatch)
+	ErrNodeLiveConfigMismatch  = fmt.Errorf("%w: only timeout or registries differ", ErrNodeConfigMismatch)
 )
 
 // Store interface for nodes

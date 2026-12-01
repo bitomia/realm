@@ -212,7 +212,7 @@ func loadNodeConfigError(statusCode int, err error) error {
 	case http.StatusOK:
 		return common.ErrNodeAlreadyConfigured
 	case http.StatusUnprocessableEntity:
-		return common.ErrNodeLoadsMismatch
+		return common.ErrNodeLoadsConfigMismatch
 	case http.StatusPreconditionFailed:
 		return common.ErrNodeLiveConfigMismatch
 	case http.StatusConflict:
@@ -255,7 +255,7 @@ func (c *Client) ValidateNodesConfig(nodes map[string]*common.Node, handle NodeR
 	for _, node := range nodes {
 		err := c.ValidateNodeConfig(node)
 		handle(node, err)
-		if err != nil && !errors.Is(err, common.ErrNodeAlreadyConfigured) && !errors.Is(err, common.ErrNodeLoadsMismatch) && !errors.Is(err, common.ErrNodeLiveConfigMismatch) {
+		if err != nil && !errors.Is(err, common.ErrNodeAlreadyConfigured) && !errors.Is(err, common.ErrNodeLoadsConfigMismatch) && !errors.Is(err, common.ErrNodeLiveConfigMismatch) {
 			valid = false
 		}
 	}

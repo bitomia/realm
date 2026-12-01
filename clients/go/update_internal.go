@@ -54,7 +54,7 @@ func (client *Client) planUpdate(nodes map[string]*common.Node, loads map[string
 
 		validateErr := client.ValidateNodeConfig(node)
 		switch {
-		case errors.Is(validateErr, common.ErrNodeAlreadyConfigured), errors.Is(validateErr, common.ErrNodeLoadsMismatch), errors.Is(validateErr, common.ErrNodeLiveConfigMismatch):
+		case errors.Is(validateErr, common.ErrNodeAlreadyConfigured), errors.Is(validateErr, common.ErrNodeLoadsConfigMismatch), errors.Is(validateErr, common.ErrNodeLiveConfigMismatch):
 		case validateErr == nil:
 			// The node is running but not configured yet
 			update.configured = false

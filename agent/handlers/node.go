@@ -86,7 +86,7 @@ func LoadNodeConfig(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 	case errors.Is(err, common.ErrNodeAlreadyConfigured):
 		http.Error(w, err.Error(), http.StatusOK)
-	case errors.Is(err, common.ErrNodeLoadsMismatch):
+	case errors.Is(err, common.ErrNodeLoadsConfigMismatch):
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 	case errors.Is(err, common.ErrNodeLiveConfigMismatch):
 		http.Error(w, err.Error(), http.StatusPreconditionFailed)

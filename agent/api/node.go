@@ -117,8 +117,17 @@ func LoadNodeConfig(node *common.Node) error {
 	nodeConfigMutex.Lock()
 	defer nodeConfigMutex.Unlock()
 
+	// Deployments shall be deprovisioned before loading config
+	deployments, err := db.DeploymentsRepository.GetAll()
+	if err != nil {
+		return fmt.Errorf("failed to get deployments: %w", err)
+	}
+	if len(deployments) > 0 {
+		return fmt.Errorf("cannot load node config: %d deployments still provisioned", len(deployments))
+	}
+
 	// Loads are stored along with the node config, the client provisions them afterwards
-	if err := checkNodeConfig(db.NodesRepository, node); errors.Is(err, common.ErrNodeLiveConfigMismatch) || errors.Is(err, common.ErrNodeLoadsMismatch) {
+	if err := checkNodeConfig(db.NodesRepository, node); errors.Is(err, common.ErrNodeLiveConfigMismatch) || errors.Is(err, common.ErrNodeLoadsConfigMismatch) {
 		return db.NodesRepository.UpdateSelf(*node)
 	} else if err != nil {
 		return err
@@ -148,7 +157,7 @@ func UnloadNodeConfig() error {
 	nodeConfigMutex.Lock()
 	defer nodeConfigMutex.Unlock()
 
-	// Loads shall be deprovisioned before unloading the node
+	// Deployments shall be deprovisioned before unloading the node
 	deployments, err := db.DeploymentsRepository.GetAll()
 	if err != nil {
 		return fmt.Errorf("failed to get deployments: %w", err)
