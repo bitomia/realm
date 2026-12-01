@@ -43,6 +43,58 @@ func TestClientStartLoadsRunsEachLoadOnce(t *testing.T) {
 	assert.Equal(t, "db", started[0])
 }
 
+func TestClientStartLoadsRunsJobDependencies(t *testing.T) {
+	var calls []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /loads/{name}/start", func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, "load:"+r.PathValue("name"))
+	})
+	mux.HandleFunc("POST /jobs", func(w http.ResponseWriter, r *http.Request) {
+		var req dto.JobRequest
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		calls = append(calls, "job:"+req.Name)
+		writer := common.NewJobResultWriter(w)
+		if req.Name == "broken" {
+			_ = writer.WriteError("boom")
+			return
+		}
+		_ = writer.WriteValue("done")
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	node := &common.Node{Name: "lab1", Url: server.URL}
+	newJob := func(name string) *common.Job {
+		// The mock agent decides the job outcome by name, the driver is only serialized
+		return &common.Job{Name: name, Node: node, Driver: &failingJobDriver{}}
+	}
+	migrate := newJob("migrate")
+	db := &common.Load{Name: "db", Node: node, DependsOnJobs: []*common.Job{migrate}}
+	db.StartChain = common.LoadChain{db}
+	api := &common.Load{Name: "api", Node: node, DependsOn: []*common.Load{db}, DependsOnJobs: []*common.Job{migrate}}
+	api.StartChain = common.LoadChain{db, api}
+
+	client := newTestClient()
+	client.StartLoads(map[string]*common.Load{"api": api}, func(load *common.Load, err error) {
+		assert.NoError(t, err)
+	})
+	// Jobs run before the load depending on them, once per start
+	assert.Equal(t, []string{"job:migrate", "load:db", "load:api"}, calls)
+
+	t.Run("failed_job", func(t *testing.T) {
+		calls = nil
+		worker := &common.Load{Name: "worker", Node: node, DependsOnJobs: []*common.Job{newJob("broken")}}
+		worker.StartChain = common.LoadChain{worker}
+
+		var startErr error
+		client.StartLoads(map[string]*common.Load{"worker": worker}, func(load *common.Load, err error) {
+			startErr = err
+		})
+		assert.ErrorContains(t, startErr, "job broken failed: boom")
+		assert.Equal(t, []string{"job:broken"}, calls)
+	})
+}
+
 func TestClientGetLoadsStates(t *testing.T) {
 	var requests atomic.Int32
 	mux := http.NewServeMux()

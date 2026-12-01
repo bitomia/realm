@@ -87,7 +87,13 @@ func (c *Client) DeprovisionLoad(node *common.Node, loadName string) error {
 
 // StartLoads starts the given loads following their start chains.
 func (c *Client) StartLoads(loads map[string]*common.Load, handle LoadResultHandler) {
-	runLoads(StartOrder(loads), c.StartLoad, handle)
+	executedJobs := make(map[string]bool)
+	runLoads(StartOrder(loads), func(l *common.Load) error {
+		if err := c.runJobDependencies(l, executedJobs); err != nil {
+			return err
+		}
+		return c.StartLoad(l)
+	}, handle)
 }
 
 // StopLoads stops the given loads following their stop chains.

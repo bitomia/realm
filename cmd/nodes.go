@@ -217,7 +217,10 @@ var retrieveNodeConfig = &cobra.Command{
 				log.Info("  - %s:", color.YellowString(load.Name))
 				log.Info("    Driver: %s", color.CyanString(string(load.Driver)))
 				if len(load.DependsOn) > 0 {
-					log.Info("    Depends on: %s", color.CyanString(strings.Join(load.DependsOn, ", ")))
+					log.Info("    Load dependencies: %s", color.CyanString(strings.Join(load.DependsOn, ", ")))
+				}
+				if len(load.DependsOnJobs) > 0 {
+					log.Info("    Job dependencies: %s", color.CyanString(strings.Join(load.DependsOnJobs, ", ")))
 				}
 				if load.DriverConfig != nil {
 					log.Info("    Driver config:")

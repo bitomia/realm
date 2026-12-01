@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/common/dto"
@@ -40,4 +41,27 @@ func (c *Client) RunJob(job *common.Job, handle func(common.JobResult), argument
 		}
 		handle(result)
 	}
+}
+
+func (c *Client) runJobDependencies(load *common.Load, executed map[string]bool) error {
+	for _, job := range load.DependsOnJobs {
+		if executed[job.Name] {
+			continue
+		}
+		executed[job.Name] = true
+
+		var errs []string
+		err := c.RunJob(job, func(result common.JobResult) {
+			if result.Err != nil {
+				errs = append(errs, *result.Err)
+			}
+		})
+		if err != nil {
+			return fmt.Errorf("job %s failed: %w", job.Name, err)
+		}
+		if len(errs) > 0 {
+			return fmt.Errorf("job %s failed: %s", job.Name, strings.Join(errs, "; "))
+		}
+	}
+	return nil
 }

@@ -299,7 +299,7 @@ func readConfig(unmarshall func(in io.Reader) (*Config, error), in io.Reader, co
 	}
 
 	// Populate loads
-	allLoadDeps := make(map[string][]string)
+	allLoadDeps := make(map[string]common.LoadConfig)
 
 	for loadName, loadConfig := range config.Loads {
 		if loadConfig.Node == "" {
@@ -347,15 +347,28 @@ func readConfig(unmarshall func(in io.Reader) (*Config, error), in io.Reader, co
 		if _, err := newLoadConfig(loadName, node, driver); err != nil {
 			return nil, err
 		}
-		allLoadDeps[loadName] = loadConfig.DependsOn
+		allLoadDeps[loadName] = loadConfig
 	}
 
 	// Traverse all loads and build a DAG
 	for loadName, load := range loadsConfig {
-		for _, depLoad := range allLoadDeps[loadName] {
-			load.DependsOn = append(load.DependsOn, &common.Load{Name: depLoad})
+		// Dependencies listed in depends_on may name loads or jobs
+		for _, dep := range allLoadDeps[loadName].DependsOn {
+			_, isLoad := loadsConfig[dep]
+			_, isJob := jobsConfig[dep]
+			switch {
+			case isLoad && isJob:
+				return nil, fmt.Errorf("dependency '%s' of load '%s' is ambiguous: name used by load and a job", dep, loadName)
+			case isJob:
+				load.DependsOnJobs = append(load.DependsOnJobs, &common.Job{Name: dep})
+			default:
+				load.DependsOn = append(load.DependsOn, &common.Load{Name: dep})
+			}
 		}
-		if err := load.ResolveReferences(nodesConfig, loadsConfig); err != nil {
+		for _, dep := range allLoadDeps[loadName].DependsOnJobs {
+			load.DependsOnJobs = append(load.DependsOnJobs, &common.Job{Name: dep})
+		}
+		if err := load.ResolveReferences(nodesConfig, loadsConfig, jobsConfig); err != nil {
 			return nil, err
 		}
 	}

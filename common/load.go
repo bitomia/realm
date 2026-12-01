@@ -18,10 +18,12 @@ type LoadConfig struct {
 	Name           string       `json:"name"`
 	Node           string       `json:"node"`
 	DependsOn      []string     `json:"depends_on"`
+	DependsOnJobs  []string     `json:"depends_on_jobs,omitempty"`
 	Driver         LoadDriverID `json:"driver"`
 	DriverConfig   any          `json:"driver_config"`
 	StartChainHash string       `json:"start_chain_hash"`
 	StopChainHash  string       `json:"stop_chain_hash"`
+	JobsHash       string       `json:"jobs_hash,omitempty"`
 }
 
 // Hash returns a hash of the config which does not depend on how its driver
@@ -43,20 +45,25 @@ func (c LoadConfig) Hash() Hash {
 }
 
 type Load struct {
-	Name       string
-	Node       *Node
-	DependsOn  []*Load
-	Driver     LoadDriver
-	StartChain LoadChain
-	StopChain  LoadChain
+	Name          string
+	Node          *Node
+	DependsOn     []*Load
+	DependsOnJobs []*Job
+	Driver        LoadDriver
+	StartChain    LoadChain
+	StopChain     LoadChain
 }
 
-func (l *Load) GetDependencies() []string {
-	dependsOn := make([]string, len(l.DependsOn))
+func (l *Load) GetDependencies() ([]string, []string) {
+	loads := make([]string, len(l.DependsOn))
 	for i, dep := range l.DependsOn {
-		dependsOn[i] = dep.Name
+		loads[i] = dep.Name
 	}
-	return dependsOn
+	jobs := make([]string, len(l.DependsOnJobs))
+	for i, dep := range l.DependsOnJobs {
+		jobs[i] = dep.Name
+	}
+	return loads, jobs
 }
 
 func (l *Load) baseConfig() LoadConfig {
@@ -65,12 +72,14 @@ func (l *Load) baseConfig() LoadConfig {
 		nodeName = l.Node.Name
 	}
 
+	loads, jobs := l.GetDependencies()
 	return LoadConfig{
-		Name:         l.Name,
-		Node:         nodeName,
-		Driver:       l.Driver.ID(),
-		DriverConfig: l.Driver.Config().DriverConfig,
-		DependsOn:    l.GetDependencies(),
+		Name:          l.Name,
+		Node:          nodeName,
+		Driver:        l.Driver.ID(),
+		DriverConfig:  l.Driver.Config().DriverConfig,
+		DependsOn:     loads,
+		DependsOnJobs: jobs,
 	}
 }
 
@@ -81,8 +90,23 @@ func (l *Load) GetConfig() LoadConfig {
 	stopChainHash := l.StopChain.Hash()
 	cfg.StartChainHash = base64.StdEncoding.EncodeToString(startChainHash[:])
 	cfg.StopChainHash = base64.StdEncoding.EncodeToString(stopChainHash[:])
+	if len(l.DependsOnJobs) > 0 {
+		jobsHash := l.jobsHash()
+		cfg.JobsHash = base64.StdEncoding.EncodeToString(jobsHash[:])
+	}
 
 	return cfg
+}
+
+// jobsHash combines the hashes of the jobs the load depends on, so a change on
+// any of them changes the load config
+func (l *Load) jobsHash() Hash {
+	var combined []byte
+	for _, job := range l.DependsOnJobs {
+		h := job.Hash()
+		combined = append(combined, h[:]...)
+	}
+	return sha256.Sum256(combined)
 }
 
 func (l *Load) MarshalJSON() ([]byte, error) {
@@ -102,7 +126,7 @@ func (l *Load) UnmarshalJSON(data []byte) error {
 	l.Name = aux.Name
 	l.Driver = driver
 
-	// Node and DependsOn hold placeholders with only their names
+	// Node, DependsOn and DependsOnJobs hold placeholders with only their names
 	// because actual references require the full configuration
 	l.Node = nil
 	if aux.Node != "" {
@@ -112,13 +136,17 @@ func (l *Load) UnmarshalJSON(data []byte) error {
 	for i, dep := range aux.DependsOn {
 		l.DependsOn[i] = &Load{Name: dep}
 	}
+	l.DependsOnJobs = make([]*Job, len(aux.DependsOnJobs))
+	for i, dep := range aux.DependsOnJobs {
+		l.DependsOnJobs[i] = &Job{Name: dep}
+	}
 
 	return nil
 }
 
-// ResolveReferences replaces the Node and DependsOn entries of the load with
-// the nodes and loads of the same name
-func (l *Load) ResolveReferences(nodes map[string]*Node, loads map[string]*Load) error {
+// ResolveReferences replaces the Node, DependsOn and DependsOnJobs entries of
+// the load with the nodes, loads and jobs of the same name
+func (l *Load) ResolveReferences(nodes map[string]*Node, loads map[string]*Load, jobs map[string]*Job) error {
 	if l.Node != nil {
 		node, exists := nodes[l.Node.Name]
 		if !exists {
@@ -133,6 +161,18 @@ func (l *Load) ResolveReferences(nodes map[string]*Node, loads map[string]*Load)
 			return fmt.Errorf("load '%s' referenced as dependency by load '%s' does not exist", dep.Name, l.Name)
 		}
 		l.DependsOn[i] = load
+	}
+
+	placeholders := l.DependsOnJobs
+	l.DependsOnJobs = make([]*Job, 0, len(placeholders))
+	for _, dep := range placeholders {
+		job, exists := jobs[dep.Name]
+		if !exists {
+			return fmt.Errorf("job '%s' referenced as dependency by load '%s' does not exist", dep.Name, l.Name)
+		}
+		if !slices.Contains(l.DependsOnJobs, job) {
+			l.DependsOnJobs = append(l.DependsOnJobs, job)
+		}
 	}
 
 	return nil

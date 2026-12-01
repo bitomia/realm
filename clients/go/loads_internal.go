@@ -67,10 +67,15 @@ func (client *Client) startOrderedLoadsSequence(order []*common.Load) map[string
 		}
 	}
 
+	executedJobs := make(map[string]bool)
 	for _, l := range order {
 		if results[l.Name].stage == loadStageRunning {
 			log.Info("Starting %s skipped: load already running", color.CyanString(l.Name))
 			continue
+		}
+		if err := client.runJobDependencies(l, executedJobs); err != nil {
+			results[l.Name] = loadSequenceResult{loadStageStartFailed, fmt.Errorf("starting %s failed: %s", l.Name, err.Error())}
+			return results
 		}
 		if err := client.StartLoad(l); err != nil {
 			results[l.Name] = loadSequenceResult{loadStageStartFailed, fmt.Errorf("starting %s failed: %s", l.Name, err.Error())}

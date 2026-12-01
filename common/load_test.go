@@ -570,12 +570,14 @@ func TestLoad_UnmarshalJSONKeepsReferenceNames(t *testing.T) {
 	assert.NoError(t, json.Unmarshal(data, &decoded))
 	assert.Equal(t, "api", decoded.Name)
 	assert.Equal(t, "node1", decoded.Node.Name)
-	assert.Equal(t, []string{"db"}, decoded.GetDependencies())
+	loads, jobs := decoded.GetDependencies()
+	assert.Equal(t, []string{"db"}, loads)
+	assert.Empty(t, jobs)
 	assert.Equal(t, api.baseConfig().Hash(), decoded.baseConfig().Hash())
 
 	t.Run("resolve_references", func(t *testing.T) {
 		node := &Node{Name: "node1", Url: "http://node1"}
-		err := decoded.ResolveReferences(map[string]*Node{"node1": node}, map[string]*Load{"db": db, "api": api})
+		err := decoded.ResolveReferences(map[string]*Node{"node1": node}, map[string]*Load{"db": db, "api": api}, nil)
 		assert.NoError(t, err)
 		assert.Same(t, node, decoded.Node)
 		assert.Same(t, db, decoded.DependsOn[0])
@@ -584,16 +586,78 @@ func TestLoad_UnmarshalJSONKeepsReferenceNames(t *testing.T) {
 	t.Run("unknown_dependency", func(t *testing.T) {
 		var orphan Load
 		assert.NoError(t, json.Unmarshal(data, &orphan))
-		err := orphan.ResolveReferences(map[string]*Node{"node1": {Name: "node1"}}, map[string]*Load{})
+		err := orphan.ResolveReferences(map[string]*Node{"node1": {Name: "node1"}}, map[string]*Load{}, nil)
 		assert.ErrorContains(t, err, "load 'db' referenced as dependency by load 'api' does not exist")
 	})
 
 	t.Run("unknown_node", func(t *testing.T) {
 		var orphan Load
 		assert.NoError(t, json.Unmarshal(data, &orphan))
-		err := orphan.ResolveReferences(map[string]*Node{}, map[string]*Load{"db": db})
+		err := orphan.ResolveReferences(map[string]*Node{}, map[string]*Load{"db": db}, nil)
 		assert.ErrorContains(t, err, "node 'node1' referenced by load 'api' does not exist")
 	})
+}
+
+func TestLoad_ResolveReferencesJobDependencies(t *testing.T) {
+	driverID := LoadDriverID("mock-resolve-jobs")
+	assert.NoError(t, RegisterLoadDriver(&MockLoadDriver{driver: driverID}))
+	t.Cleanup(func() { _ = UnregisterLoadDriver(driverID) })
+
+	node := &Node{Name: "node1"}
+	db := createTestLoad("db", "node1", driverID, nil)
+	migrate := &Job{Name: "migrate", Node: node}
+
+	decode := func(t *testing.T) *Load {
+		var load Load
+		payload := `{"name":"api","node":"node1","driver":"mock-resolve-jobs","depends_on":["db"],"depends_on_jobs":["migrate"]}`
+		assert.NoError(t, json.Unmarshal([]byte(payload), &load))
+		return &load
+	}
+
+	t.Run("resolves_loads_and_jobs", func(t *testing.T) {
+		load := decode(t)
+		err := load.ResolveReferences(map[string]*Node{"node1": node}, map[string]*Load{"db": db}, map[string]*Job{"migrate": migrate})
+		assert.NoError(t, err)
+		assert.Equal(t, []*Load{db}, load.DependsOn)
+		assert.Equal(t, []*Job{migrate}, load.DependsOnJobs)
+		loads, jobs := load.GetDependencies()
+		assert.Equal(t, []string{"db"}, loads)
+		assert.Equal(t, []string{"migrate"}, jobs)
+	})
+
+	t.Run("unknown_job", func(t *testing.T) {
+		load := decode(t)
+		err := load.ResolveReferences(map[string]*Node{"node1": node}, map[string]*Load{"db": db}, nil)
+		assert.ErrorContains(t, err, "job 'migrate' referenced as dependency by load 'api' does not exist")
+	})
+
+	t.Run("job_named_as_load", func(t *testing.T) {
+		var load Load
+		payload := `{"name":"api","node":"node1","driver":"mock-resolve-jobs","depends_on":["migrate"]}`
+		assert.NoError(t, json.Unmarshal([]byte(payload), &load))
+		err := load.ResolveReferences(map[string]*Node{"node1": node}, map[string]*Load{"db": db}, map[string]*Job{"migrate": migrate})
+		assert.ErrorContains(t, err, "load 'migrate' referenced as dependency by load 'api' does not exist")
+	})
+}
+
+func TestLoad_GetConfigJobsHash(t *testing.T) {
+	driverID := LoadDriverID("mock-jobs-hash")
+	assert.NoError(t, RegisterLoadDriver(&MockLoadDriver{driver: driverID}))
+	t.Cleanup(func() { _ = UnregisterLoadDriver(driverID) })
+
+	api := createTestLoad("api", "node1", driverID, nil)
+	updateLoadChains([]*Load{api})
+	assert.Empty(t, api.GetConfig().JobsHash, "loads without job dependencies keep their hash")
+
+	migrate := newTestJob("migrate", "node1", "hello", map[string]any{"version": 1})
+	api.DependsOnJobs = []*Job{migrate}
+	before := api.GetConfig()
+	assert.NotEmpty(t, before.JobsHash)
+
+	migrate.Driver = &testJobDriver{id: "hello", config: map[string]any{"version": 2}}
+	after := api.GetConfig()
+	assert.NotEqual(t, before.JobsHash, after.JobsHash)
+	assert.NotEqual(t, before.Hash(), after.Hash())
 }
 
 func TestLoadConfigHashIgnoresDriverConfigRepresentation(t *testing.T) {
