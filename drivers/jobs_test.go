@@ -216,7 +216,7 @@ jobs:
 	require.NoError(t, err)
 
 	rec := httptest.NewRecorder()
-	require.NoError(t, cfg.GetJob("greet").Driver.Run(common.NewJobResultWriter(rec)))
+	require.NoError(t, cfg.GetJob("greet").Driver.Run(t.Context(), common.NewJobResultWriter(rec)))
 
 	var result common.JobResult
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&result))

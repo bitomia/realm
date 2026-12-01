@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -51,7 +52,7 @@ func (d *handlerJobDriver) Info() common.JobDriverInfo {
 	}
 }
 
-func (d *handlerJobDriver) Run(w common.JobResultWriter, args ...string) error {
+func (d *handlerJobDriver) Run(_ context.Context, w common.JobResultWriter, args ...string) error {
 	if d.fail != "" {
 		return fmt.Errorf("%s", d.fail)
 	}

@@ -88,7 +88,6 @@ func (j *JobResultWriter) WriteValue(value string) error {
 	return j.Write(JobResult{Value: &value})
 }
 
-func (j *JobResultWriter) WriteError(err error) error {
-	msg := err.Error()
-	return j.Write(JobResult{Err: &msg})
+func (j *JobResultWriter) WriteError(value string) error {
+	return j.Write(JobResult{Err: &value})
 }

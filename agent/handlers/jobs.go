@@ -21,7 +21,7 @@ func RunJobHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	slog.Info("handlers.RunJobHandler", "job", req.Name, "driver", req.Driver)
-	if err := api.RunJob(common.NewJobResultWriter(w), req); err != nil {
+	if err := api.RunJob(r.Context(), common.NewJobResultWriter(w), req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

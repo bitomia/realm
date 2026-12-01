@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -30,7 +31,7 @@ func (d *failingJobDriver) Info() common.JobDriverInfo {
 	}
 }
 
-func (d *failingJobDriver) Run(w common.JobResultWriter, args ...string) error {
+func (d *failingJobDriver) Run(_ context.Context, w common.JobResultWriter, args ...string) error {
 	return fmt.Errorf("job blew up")
 }
 

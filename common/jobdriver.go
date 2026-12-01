@@ -1,5 +1,7 @@
 package common
 
+import "context"
+
 type JobDriverID string
 
 type JobDriverInfo struct {
@@ -12,7 +14,7 @@ type JobDriver interface {
 
 	Info() JobDriverInfo
 
-	Run(w JobResultWriter, args ...string) error
+	Run(ctx context.Context, w JobResultWriter, args ...string) error
 
 	Config() JobDriverConfig
 }

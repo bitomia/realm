@@ -1,6 +1,9 @@
 package common
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 // testJobDriver is a JobDriver double used across the job tests in this
 // package. Run streams the configured value or returns the configured error,
@@ -31,7 +34,7 @@ func (d *testJobDriver) Info() JobDriverInfo {
 	}
 }
 
-func (d *testJobDriver) Run(w JobResultWriter, args ...string) error {
+func (d *testJobDriver) Run(_ context.Context, w JobResultWriter, args ...string) error {
 	d.callCount++
 	d.lastArgs = args
 	if d.err != nil {

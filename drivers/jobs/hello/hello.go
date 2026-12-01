@@ -1,6 +1,7 @@
 package hello
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"time"
@@ -25,7 +26,7 @@ func (h *HelloDriver) Info() common.JobDriverInfo {
 	}
 }
 
-func (h *HelloDriver) Run(w common.JobResultWriter, args ...string) error {
+func (h *HelloDriver) Run(_ context.Context, w common.JobResultWriter, args ...string) error {
 	times := 1
 	if len(args) > 0 {
 		parsed, err := strconv.Atoi(args[0])

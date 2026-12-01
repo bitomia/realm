@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -22,7 +23,9 @@ func (d *stubJobDriver) Info() common.JobDriverInfo {
 	}
 }
 
-func (d *stubJobDriver) Run(w common.JobResultWriter, args ...string) error { return nil }
+func (d *stubJobDriver) Run(_ context.Context, w common.JobResultWriter, args ...string) error {
+	return nil
+}
 
 func (d *stubJobDriver) Config() common.JobDriverConfig {
 	return common.JobDriverConfig{Driver: d.id, DriverConfig: nil}

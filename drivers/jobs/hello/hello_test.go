@@ -45,7 +45,7 @@ func runHello(t *testing.T, args ...string) ([]common.JobResult, error) {
 	t.Helper()
 
 	rec := httptest.NewRecorder()
-	err := (&HelloDriver{}).Run(common.NewJobResultWriter(rec), args...)
+	err := (&HelloDriver{}).Run(t.Context(), common.NewJobResultWriter(rec), args...)
 
 	var results []common.JobResult
 	decoder := json.NewDecoder(rec.Body)

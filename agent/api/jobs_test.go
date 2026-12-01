@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -40,7 +41,7 @@ func (d *fakeJobDriver) Info() common.JobDriverInfo {
 	}
 }
 
-func (d *fakeJobDriver) Run(w common.JobResultWriter, args ...string) error {
+func (d *fakeJobDriver) Run(_ context.Context, w common.JobResultWriter, args ...string) error {
 	d.calls++
 	d.lastArgs = args
 	for _, value := range d.values {
@@ -72,7 +73,7 @@ func runJob(t *testing.T, request dto.JobRequest) ([]common.JobResult, error) {
 	t.Helper()
 
 	rec := httptest.NewRecorder()
-	err := RunJob(common.NewJobResultWriter(rec), request)
+	err := RunJob(t.Context(), common.NewJobResultWriter(rec), request)
 
 	var results []common.JobResult
 	decoder := json.NewDecoder(rec.Body)
