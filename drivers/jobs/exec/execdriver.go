@@ -113,9 +113,14 @@ func (s *ExecDriver) Run(ctx context.Context, w common.JobResultWriter, args ...
 		cmd.Dir = *s.config.WorkingDir
 	}
 	cmd.Env = os.Environ()
-	cmd.Cancel = func() error {
-		return killProcessTree(cmd.Process.Pid)
+
+	group, err := newProcessGroup(cmd)
+	if err != nil {
+		return fmt.Errorf("failed to create process group: %v", err)
 	}
+	defer group.Close()
+
+	cmd.Cancel = group.Kill
 	// Background processes may keep stdout/stderr open after the shell exits
 	cmd.WaitDelay = 5 * time.Second
 
@@ -129,7 +134,19 @@ func (s *ExecDriver) Run(ctx context.Context, w common.JobResultWriter, args ...
 		return fmt.Errorf("failed to start process: %v", err)
 	}
 
+	if err := group.Attach(cmd.Process.Pid); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return fmt.Errorf("failed to attach process to group: %v", err)
+	}
+	if ctx.Err() != nil {
+		_ = group.Kill()
+	}
+
 	waitErr := cmd.Wait()
+	if err := group.Kill(); err != nil {
+		slog.Warn("ExecDriver.Run", "msg", "failed to kill process group", "err", err)
+	}
 	_ = stdout.Flush()
 	_ = stderr.Flush()
 
@@ -137,25 +154,12 @@ func (s *ExecDriver) Run(ctx context.Context, w common.JobResultWriter, args ...
 		return fmt.Errorf("command aborted: %w", ctxErr)
 	}
 	if errors.Is(waitErr, exec.ErrWaitDelay) {
-		slog.Warn("ExecDriver.Run", "msg", "output of background processes discarded", "args", args)
+		slog.Warn("ExecDriver.Run", "msg", "background processes killed after command exit", "args", args)
 	} else if waitErr != nil {
 		return fmt.Errorf("command wait failed: %w", waitErr)
 	}
 
 	slog.Info("ExecDriver.Run", "msg", "command run completed", "args", args)
-
-	return nil
-}
-
-func killProcessTree(pid int) error {
-	proc, err := common.RetrieveProcess(pid)
-	if err != nil {
-		return err
-	}
-
-	for _, p := range common.ProcessTree(proc) {
-		_ = p.Kill()
-	}
 
 	return nil
 }

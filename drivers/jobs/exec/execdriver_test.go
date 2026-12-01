@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/shirou/gopsutil/v4/process"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -164,16 +166,48 @@ func TestExecDriverRunLongLine(t *testing.T) {
 	assert.Equal(t, "done", values(results)[1])
 }
 
-func TestExecDriverRunTimeoutKillsProcessTree(t *testing.T) {
+func assertProcessGone(t *testing.T, pid string) {
+	t.Helper()
+
+	n, err := strconv.Atoi(pid)
+	require.NoError(t, err)
+	assert.Eventually(t, func() bool {
+		exists, err := process.PidExists(int32(n))
+		if err != nil || !exists {
+			return true
+		}
+		p, err := process.NewProcess(int32(n))
+		if err != nil {
+			return true
+		}
+		status, err := p.Status()
+		return err != nil || (len(status) > 0 && status[0] == process.Zombie)
+	}, 2*time.Second, 50*time.Millisecond)
+}
+
+func TestExecDriverRunTimeoutKillsProcessGroup(t *testing.T) {
 	skipOnWindows(t)
 
-	d := newExecDriver(t, map[string]any{"cmd": "sleep 30 & sleep 30", "timeout": "200ms"})
+	d := newExecDriver(t, map[string]any{"cmd": "sleep 30 & echo $!; sleep 30", "timeout": "200ms"})
 
 	start := time.Now()
-	_, err := runExec(t, t.Context(), d)
+	results, err := runExec(t, t.Context(), d)
 
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Less(t, time.Since(start), 5*time.Second)
+	require.Len(t, values(results), 1)
+	assertProcessGone(t, values(results)[0])
+}
+
+func TestExecDriverRunKillsBackgroundProcesses(t *testing.T) {
+	skipOnWindows(t)
+
+	d := newExecDriver(t, map[string]any{"cmd": "sleep 30 & echo $!"})
+	results, err := runExec(t, t.Context(), d)
+
+	require.NoError(t, err)
+	require.Len(t, values(results), 1)
+	assertProcessGone(t, values(results)[0])
 }
 
 func TestExecDriverRunCancelled(t *testing.T) {

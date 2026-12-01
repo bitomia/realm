@@ -3,6 +3,7 @@
 package process
 
 import (
+	"os/exec"
 	"syscall"
 	"unsafe"
 
@@ -10,6 +11,7 @@ import (
 
 	process "github.com/shirou/gopsutil/v4/process"
 
+	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/internal"
 )
 
@@ -44,4 +46,8 @@ func stopProcess(proc *process.Process, stopSignal *int) error {
 		return nil
 	}
 	return proc.Kill()
+}
+
+func newProcessGroup(cmd *exec.Cmd, groupName string) (*common.ProcessGroup, error) {
+	return common.NewProcessGroup(cmd, common.ProcessGroupOptions{Name: groupName})
 }

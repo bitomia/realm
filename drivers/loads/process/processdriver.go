@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/google/uuid"
@@ -21,6 +22,8 @@ import (
 )
 
 const ProcessDriverID common.LoadDriverID = "process"
+
+var processGroups sync.Map
 
 type ProcessConfig struct {
 	StartCmd       string  `json:"start_cmd"`
@@ -39,6 +42,7 @@ type ProcessEntryMetadata struct {
 	Pid        int    `json:"pid,omitempty"`
 	StdoutPath string `json:"stdout_path,omitempty"`
 	StderrPath string `json:"stderr_path,omitempty"`
+	CreateTime int64  `json:"create_time,omitempty"`
 }
 
 func NewProcessDriver(c any) (common.LoadDriver, error) {
@@ -133,20 +137,38 @@ func (p *ProcessDriver) Start(repository common.DeploymentsRepository, deploymen
 		cmd.Dir = *p.config.WorkingDir
 	}
 
-	err := StartProcess(repository, deployment, cmd, "ProcessDriver.Start")
+	var group *common.ProcessGroup
+	if !p.shallUseProcessName() {
+		var err error
+		group, err = newProcessGroup(cmd, processGroupName(deployment.ID))
+		if err != nil {
+			return common.SetDeploymentError(repository, deployment, "ProcessDriver.Start", "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create process group: %v", err))
+		}
+		processGroups.Store(deployment.ID, group)
+	}
+
+	err := StartProcess(repository, deployment, cmd, "ProcessDriver.Start", group)
 
 	if cmd.Process != nil {
 		go func() {
 			_ = cmd.Wait()
 			cmd.Stdout.(*os.File).Close()
 			cmd.Stderr.(*os.File).Close()
+			if group != nil {
+				if err := group.Kill(); err != nil {
+					slog.Warn("ProcessDriver.Start", "msg", "failed to kill process group", "deployment", deployment.ID, "error", err)
+				}
+				releaseProcessGroup(deployment.ID)
+			}
 		}()
+	} else if group != nil {
+		releaseProcessGroup(deployment.ID)
 	}
 
 	return err
 }
 
-func StartProcess(repository common.DeploymentsRepository, deployment common.Deployment, cmd *exec.Cmd, caller string) error {
+func StartProcess(repository common.DeploymentsRepository, deployment common.Deployment, cmd *exec.Cmd, caller string, group *common.ProcessGroup) error {
 	config := configPkg.Get()
 	if config == nil {
 		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", "cannot retrieve config")
@@ -175,11 +197,23 @@ func StartProcess(repository common.DeploymentsRepository, deployment common.Dep
 
 	slog.Info(caller, "msg", "process started", "deployment", deployment.ID, "pid", cmd.Process.Pid)
 
+	var createTime int64
+	if group != nil {
+		if err := group.Attach(cmd.Process.Pid); err != nil {
+			_ = cmd.Process.Kill()
+			return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to attach process group: %v", err))
+		}
+		if proc, err := process.NewProcess(int32(cmd.Process.Pid)); err == nil {
+			createTime, _ = proc.CreateTime()
+		}
+	}
+
 	// Update metadata with PID and file paths
 	if err := common.UpdateDeploymentMetadata(repository, deployment.ID, func(metadata *ProcessEntryMetadata) error {
 		metadata.Pid = cmd.Process.Pid
 		metadata.StdoutPath = stdoutPath
 		metadata.StderrPath = stderrPath
+		metadata.CreateTime = createTime
 		return nil
 	}); err != nil {
 		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to update metadata: %v", err))
@@ -224,6 +258,10 @@ func (p *ProcessDriver) Kill(repository common.DeploymentsRepository, deployment
 	var proc *process.Process
 	var err error
 
+	if !p.shallUseProcessName() {
+		defer killDeploymentProcessGroup(deployment)
+	}
+
 	if p.shallUseProcessName() {
 		name := filepath.Base(p.config.StartCmd)
 		proc, err = retrieveProcessByName(name)
@@ -256,7 +294,11 @@ func (p *ProcessDriver) Deprovision(repository common.DeploymentsRepository, dep
 		if proc != nil {
 			_ = proc.Kill()
 		}
+		if !p.shallUseProcessName() {
+			killDeploymentProcessGroup(deployment)
+		}
 	}
+	releaseProcessGroup(deployment.ID)
 
 	if err := repository.DeleteDeployment(deployment.ID); err != nil {
 		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Stop", "deployment", deployment.ID, "error", fmt.Errorf("failed to delete deployment: %w", err))
@@ -309,6 +351,12 @@ func (p *ProcessDriver) UpdateStatus(r common.DeploymentsRepository, d common.De
 		} else {
 			status.StatusCode = common.DeploymentStatusRunning
 		}
+	}
+
+	// Kill background processes left behind, e.g. when the process exited while the agent was down
+	if !p.shallUseProcessName() && d.Status.StatusCode == common.DeploymentStatusRunning && status.StatusCode == common.DeploymentStatusStopped {
+		killDeploymentProcessGroup(d)
+		releaseProcessGroup(d.ID)
 	}
 
 	if err := r.UpdateStatus(d.ID, status); err != nil {
@@ -381,6 +429,54 @@ func retrieveProcess(deployment common.Deployment) (*process.Process, error) {
 	}
 
 	return common.RetrieveProcess(metadata.Pid)
+}
+
+// killDeploymentProcessGroup kills the process group of a deployment started with its own group
+func killDeploymentProcessGroup(deployment common.Deployment) {
+	metadata, err := GetProcessMetadata(deployment)
+	if err != nil || metadata.Pid == 0 || metadata.CreateTime == 0 {
+		return
+	}
+
+	if group, ok := processGroups.Load(deployment.ID); ok {
+		if err := group.(*common.ProcessGroup).Kill(); err != nil {
+			slog.Warn("ProcessDriver.killDeploymentProcessGroup", "msg", "failed to kill process group", "deployment", deployment.ID, "error", err)
+		}
+		return
+	}
+
+	// The pid might have been reused by an unrelated process
+	if proc, err := process.NewProcess(int32(metadata.Pid)); err == nil {
+		if createTime, err := proc.CreateTime(); err == nil && createTime != metadata.CreateTime {
+			return
+		}
+	}
+
+	group, err := common.OpenProcessGroup(processGroupName(deployment.ID), metadata.Pid)
+	if err != nil {
+		slog.Warn("ProcessDriver.killDeploymentProcessGroup", "msg", "process group not found, killing process tree", "deployment", deployment.ID, "error", err)
+		if proc, err := common.RetrieveProcess(metadata.Pid); err == nil {
+			for _, p := range common.ProcessTree(proc) {
+				_ = p.Kill()
+			}
+		}
+		return
+	}
+	defer group.Close()
+
+	if err := group.Kill(); err != nil {
+		slog.Warn("ProcessDriver.killDeploymentProcessGroup", "msg", "failed to kill process group", "deployment", deployment.ID, "error", err)
+	}
+}
+
+func processGroupName(id common.DeploymentID) string {
+	return fmt.Sprintf("realm-load-%s", id)
+}
+
+func releaseProcessGroup(id common.DeploymentID) {
+	if group, ok := processGroups.LoadAndDelete(id); ok {
+		_ = group.(*common.ProcessGroup).Close()
+	}
 }
 
 func GetProcessMetadata(d common.Deployment) (*ProcessEntryMetadata, error) {
