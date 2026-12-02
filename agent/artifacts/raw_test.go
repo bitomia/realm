@@ -128,6 +128,23 @@ func TestGetRawArtifact_NotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
+func TestGetRawArtifact_RejectsPathTraversal(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "artifacts")
+	require.NoError(t, os.Mkdir(dir, 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "secret.txt"), []byte("secret"), 0644))
+	setupArtifactsPath(t, dir)
+
+	for _, name := range []string{"..", "../secret.txt", `..\secret.txt`, "/etc/passwd", "", "../.."} {
+		req := mux.SetURLVars(httptest.NewRequest("GET", "/artifacts/raw/x", nil), map[string]string{"name": name})
+		w := httptest.NewRecorder()
+		GetRawArtifactHandler(w, req)
+
+		assert.Equal(t, http.StatusNotFound, w.Code, name)
+		assert.NotContains(t, w.Body.String(), "secret", name)
+	}
+}
+
 func TestListRawArtifacts_NotConfigured(t *testing.T) {
 	setupArtifactsPath(t, "")
 
