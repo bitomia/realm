@@ -64,3 +64,5 @@ jobs:
         go-version-file: go.mod
     - name: Build all
       run: make all
+    - name: Build without OpenTelemetry
+      run: make all TAGS=
