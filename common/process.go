@@ -5,10 +5,10 @@ import (
 	"runtime"
 	"syscall"
 
-	"github.com/shirou/gopsutil/v4/process"
+	"github.com/bitomia/realm/internal/proc"
 )
 
-func RetrieveProcess(pid int) (*process.Process, error) {
+func RetrieveProcess(pid int) (*proc.Process, error) {
 	p, err := os.FindProcess(pid)
 	if err != nil {
 		return nil, err
@@ -21,13 +21,13 @@ func RetrieveProcess(pid int) (*process.Process, error) {
 		}
 	}
 
-	return process.NewProcess(int32(pid))
+	return proc.New(int32(pid))
 }
 
 // ProcessTree returns proc and all its descendants
-func ProcessTree(proc *process.Process) []*process.Process {
-	tree := []*process.Process{proc}
-	children, _ := proc.Children()
+func ProcessTree(p *proc.Process) []*proc.Process {
+	tree := []*proc.Process{p}
+	children, _ := p.Children()
 	for _, child := range children {
 		tree = append(tree, ProcessTree(child)...)
 	}

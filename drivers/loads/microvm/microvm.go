@@ -21,8 +21,8 @@ import (
 	"github.com/vishvananda/netlink"
 
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/common/uuid"
 	"github.com/bitomia/realm/internal"
-	"github.com/bitomia/realm/internal/uuid"
 )
 
 const MicroVMDriverID common.LoadDriverID = "microvm"

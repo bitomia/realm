@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	process "github.com/shirou/gopsutil/v4/process"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	agentConfig "github.com/bitomia/realm/agent/config"
 	"github.com/bitomia/realm/common"
 	configPkg "github.com/bitomia/realm/common/config"
-	"github.com/bitomia/realm/internal/uuid"
+	"github.com/bitomia/realm/common/uuid"
+	"github.com/bitomia/realm/internal/proc"
 )
 
 type fakeRepository struct {
@@ -74,11 +74,11 @@ func readPid(t *testing.T, pidFile string) int {
 }
 
 func processGone(pid int) bool {
-	proc, err := process.NewProcess(int32(pid))
+	target, err := proc.New(int32(pid))
 	if err != nil {
 		return true
 	}
-	defunct, _ := isDefunct(proc)
+	defunct, _ := isDefunct(target)
 	return defunct
 }
 

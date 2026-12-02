@@ -18,7 +18,7 @@ import (
 
 	"github.com/bitomia/realm/agent/config"
 	"github.com/bitomia/realm/common"
-	"github.com/bitomia/realm/internal/uuid"
+	"github.com/bitomia/realm/common/uuid"
 )
 
 type BootPlan struct {

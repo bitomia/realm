@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/bitomia/realm/common/uuid"
 	"github.com/bitomia/realm/internal/graph"
-	"github.com/bitomia/realm/internal/uuid"
 )
 
 type MockLoadDriver struct {

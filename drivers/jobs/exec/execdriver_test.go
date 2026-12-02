@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/shirou/gopsutil/v4/process"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/internal/proc"
 )
 
 func newExecDriver(t *testing.T, config map[string]any) *ExecDriver {
@@ -172,16 +172,16 @@ func assertProcessGone(t *testing.T, pid string) {
 	n, err := strconv.Atoi(pid)
 	require.NoError(t, err)
 	assert.Eventually(t, func() bool {
-		exists, err := process.PidExists(int32(n))
+		exists, err := proc.Exists(int32(n))
 		if err != nil || !exists {
 			return true
 		}
-		p, err := process.NewProcess(int32(n))
+		p, err := proc.New(int32(n))
 		if err != nil {
 			return true
 		}
 		status, err := p.Status()
-		return err != nil || (len(status) > 0 && status[0] == process.Zombie)
+		return err != nil || status == proc.Zombie
 	}, 2*time.Second, 50*time.Millisecond)
 }
 

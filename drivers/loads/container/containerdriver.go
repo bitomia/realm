@@ -24,7 +24,7 @@ import (
 	"github.com/bitomia/realm/agent/network"
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/common/dto"
-	"github.com/bitomia/realm/internal/uuid"
+	"github.com/bitomia/realm/common/uuid"
 )
 
 const ContainerDriverID common.LoadDriverID = "container"
