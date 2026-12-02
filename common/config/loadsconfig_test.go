@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -60,12 +59,10 @@ func readStubConfig(t *testing.T, yaml string) (*Config, error) {
 		ResetNodesConfig()
 		ResetJobsConfig()
 		ResetLoadsConfig()
-		viper.Reset()
 	})
 	ResetNodesConfig()
 	ResetJobsConfig()
 	ResetLoadsConfig()
-	viper.Reset()
 
 	return readConfigFromReader(bytes.NewBufferString(yaml))
 }

@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/spf13/viper"
-
 	"github.com/bitomia/realm/common"
 )
 
@@ -28,9 +26,6 @@ nodes:
 
 func TestRegistryYAMLParsing(t *testing.T) {
 	ResetNodesConfig()
-	viper.Reset()
-	setDefaults() // must not inject keys AgentConfig no longer has
-	viper.SetConfigType("yaml")
 	cfg, err := unmarshalConfigHandler(bytes.NewBufferString(regYAML))
 	if err != nil {
 		t.Fatalf("config parse: %v", err)

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"log/slog"
 	"maps"
@@ -18,12 +17,12 @@ import (
 
 	"github.com/expr-lang/expr"
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/spf13/viper"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/bitomia/realm/common"
 )
 
-func setDefaults() {
+func defaultSettings() map[string]any {
 	// Set platform-specific default paths
 	var dataPath, containerdSock, cniPath string
 	if runtime.GOOS == "windows" {
@@ -46,21 +45,58 @@ func setDefaults() {
 		cniPath = "/usr/lib/cni"
 	}
 
-	viper.SetDefault("data_path", dataPath)
-	viper.SetDefault("log_level", "info")
-	viper.SetDefault("agent.cni_path", cniPath)
-	viper.SetDefault("agent.volumes_pool", "realm_volumes")
-	viper.SetDefault("agent.listen_address", "0.0.0.0")
-	viper.SetDefault("agent.listen_port", "9000")
-	viper.SetDefault("agent.disable_tcp", false)
-	viper.SetDefault("agent.listen_socket_group", DefaultSocketGroup)
-	viper.SetDefault("agent.log_format", "text")
-	viper.SetDefault("agent.containerd_sock", containerdSock)
-	viper.SetDefault("agent.containerd_namespace", "realm")
-	viper.SetDefault("agent.artifacts.auth_required", false)
+	return map[string]any{
+		"data_path": dataPath,
+		"log_level": "info",
+		"agent": map[string]any{
+			"cni_path":             cniPath,
+			"volumes_pool":         "realm_volumes",
+			"listen_address":       "0.0.0.0",
+			"listen_port":          "9000",
+			"disable_tcp":          false,
+			"listen_socket_group":  DefaultSocketGroup,
+			"log_format":           "text",
+			"containerd_sock":      containerdSock,
+			"containerd_namespace": "realm",
+			"artifacts": map[string]any{
+				"auth_required": false,
+			},
+		},
+	}
 }
 
-// findConfigFile resolves the config file path using the same logic as viper's config setup.
+// mergeSettings deep merges src over dst
+func mergeSettings(dst, src map[string]any) {
+	for key, value := range src {
+		if value == nil {
+			continue
+		}
+		if srcMap, ok := value.(map[string]any); ok {
+			if dstMap, ok := dst[key].(map[string]any); ok {
+				mergeSettings(dstMap, srcMap)
+				continue
+			}
+		}
+		dst[key] = value
+	}
+}
+
+// applyEnvOverrides replaces every existing leaf setting with the REALM_<KEY>
+// environment variable when set, e.g. agent.listen_port <- REALM_AGENT_LISTEN_PORT
+func applyEnvOverrides(settings map[string]any, prefix string) {
+	for key, value := range settings {
+		path := prefix + key
+		if m, ok := value.(map[string]any); ok && len(m) > 0 {
+			applyEnvOverrides(m, path+"_")
+			continue
+		}
+		if env := os.Getenv("REALM_" + strings.ToUpper(path)); env != "" {
+			settings[key] = env
+		}
+	}
+}
+
+// findConfigFile resolves the config file path: flag, then REALM_CONFIG_FILE, then config.{yaml,yml,json} in the cwd.
 func findConfigFile(configFilePath string) string {
 	if configFilePath != "" {
 		if _, err := os.Stat(configFilePath); err == nil {
@@ -69,7 +105,7 @@ func findConfigFile(configFilePath string) string {
 		return ""
 	}
 
-	if configFile := viper.GetString("config_file"); configFile != "" {
+	if configFile := os.Getenv("REALM_CONFIG_FILE"); configFile != "" {
 		if _, err := os.Stat(configFile); err == nil {
 			return configFile
 		}
@@ -90,26 +126,39 @@ func findConfigFile(configFilePath string) string {
 
 func unmarshalConfigHandler(in io.Reader) (*Config, error) {
 	var config Config
-	if in == nil {
-		if err := viper.ReadInConfig(); err != nil {
-			var notFound viper.ConfigFileNotFoundError
-			if !errors.As(err, &notFound) && !errors.Is(err, fs.ErrNotExist) {
-				return &config, err
-			}
-		}
-	} else {
-		if err := viper.ReadConfig(in); err != nil {
+	file := map[string]any{}
+	if in != nil {
+		if err := yaml.NewDecoder(in).Decode(&file); err != nil && !errors.Is(err, io.EOF) {
 			return &config, err
 		}
 	}
-	err := viper.UnmarshalExact(&config, func(c *mapstructure.DecoderConfig) {
-		c.TagName = "json"
-		c.DecodeHook = mapstructure.ComposeDecodeHookFunc(
+
+	settings := defaultSettings()
+	mergeSettings(settings, file)
+	applyEnvOverrides(settings, "")
+
+	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+		Result:           &config,
+		TagName:          "json",
+		WeaklyTypedInput: true,
+		ErrorUnused:      true,
+		DecodeHook: mapstructure.ComposeDecodeHookFunc(
 			mapstructure.TextUnmarshallerHookFunc(),
-			c.DecodeHook,
-		)
+			mapstructure.StringToTimeDurationHookFunc(),
+			mapstructure.StringToWeakSliceHookFunc(","),
+		),
 	})
-	return &config, err
+	if err != nil {
+		return &config, err
+	}
+	if err := decoder.Decode(settings); err != nil {
+		return &config, err
+	}
+
+	_, dataPathEnv := os.LookupEnv("REALM_DATA_PATH")
+	config.dataPathSet = file["data_path"] != nil || dataPathEnv
+
+	return &config, nil
 }
 
 func readInConfig(configFilePath string) (*Config, error) {
@@ -206,33 +255,10 @@ func checkForCycles(l map[string]*common.Load) error {
 }
 
 func readConfig(unmarshall func(in io.Reader) (*Config, error), in io.Reader, configFilePath string) (*Config, error) {
-	setDefaults()
-
-	viper.AutomaticEnv()
-	viper.SetEnvPrefix("realm")
-	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	viper.SetConfigType("yaml")
-
-	// Priority: command-line flag > environment variable > default
-	if configFilePath != "" {
-		viper.SetConfigFile(configFilePath)
-	} else if configFile := viper.GetString("config_file"); configFile != "" {
-		viper.SetConfigFile(configFile)
-	} else {
-		if cwd, err := os.Getwd(); err == nil {
-			viper.AddConfigPath(cwd)
-		}
-		viper.SetConfigType("yaml")
-		viper.SetConfigName("config")
-	}
-
 	config, err := unmarshall(in)
 	if err != nil {
 		return nil, err
 	}
-
-	_, dataPathEnv := os.LookupEnv("REALM_DATA_PATH")
-	config.dataPathSet = viper.InConfig("data_path") || dataPathEnv
 
 	if config.Agent.DisableTCP && config.Agent.ListenSocket == "" {
 		return nil, fmt.Errorf("agent.disable_tcp requires agent.listen_socket to be set")
@@ -240,7 +266,7 @@ func readConfig(unmarshall func(in io.Reader) (*Config, error), in io.Reader, co
 
 	networkConfig := autodetectNetworkConfig()
 	// If listen_address is configured with a specific IP (not 127.0.0.1 or 0.0.0.0), use it to find the network interface
-	if viper.IsSet("agent.listen_address") && config.Agent.ListenAddress != "127.0.0.1" && config.Agent.ListenAddress != "0.0.0.0" {
+	if config.Agent.ListenAddress != "127.0.0.1" && config.Agent.ListenAddress != "0.0.0.0" {
 		configuredNetworkConfig, err := getNetworkConfigFromIP(config.Agent.ListenAddress)
 		if err != nil {
 			slog.Warn("Failed to get network config from configured listen_address, using auto-detected network", "listen_address", config.Agent.ListenAddress, "error", err)
