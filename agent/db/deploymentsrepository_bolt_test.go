@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/bitomia/realm/common"
-	"github.com/bitomia/realm/internal/uuid"
+	"github.com/bitomia/realm/common/uuid"
 )
 
 const MockLoadDriverID common.LoadDriverID = "mock_load_driver"

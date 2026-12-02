@@ -7,14 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/shirou/gopsutil/v4/cpu"
-	"github.com/shirou/gopsutil/v4/host"
-	"github.com/shirou/gopsutil/v4/load"
-	"github.com/shirou/gopsutil/v4/mem"
-	"github.com/shirou/gopsutil/v4/process"
-
 	"github.com/bitomia/realm/agent/capabilities"
 	"github.com/bitomia/realm/agent/cruntime"
+	"github.com/bitomia/realm/internal/proc"
+	"github.com/bitomia/realm/internal/sysinfo"
 
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/common/dto"
@@ -22,7 +18,7 @@ import (
 
 func GetNodeState() (common.NodeState, error) {
 	var nodeState common.NodeState
-	var cpuStat cpu.TimesStat
+	var cpuStat sysinfo.CPUTimes
 	var cpuUsage float64
 
 	if capabilities.Get().ContainersEngine() {
@@ -37,17 +33,14 @@ func GetNodeState() (common.NodeState, error) {
 			return common.NodeState{}, err
 		}
 	} else {
-		cpuStats, err := cpu.Times(false)
+		var err error
+		cpuStat, err = sysinfo.Times()
 		if err != nil {
 			return common.NodeState{}, err
 		}
-		cpuStat = cpuStats[0]
 	}
 
-	cpuCount, err := cpu.Counts(true)
-	if err != nil {
-		return nodeState, err
-	}
+	cpuCount := runtime.NumCPU()
 	nodeState.NumCPU = cpuCount
 	nodeState.UserCPU = uint64(cpuStat.User)
 	nodeState.IdleCPU = uint64(cpuStat.Idle)
@@ -55,7 +48,7 @@ func GetNodeState() (common.NodeState, error) {
 	nodeState.TotalCPU = uint64(cpuStat.User + cpuStat.System + cpuStat.Nice + cpuStat.Idle + cpuStat.Iowait + cpuStat.Irq + cpuStat.Softirq + cpuStat.Steal)
 	nodeState.UsageCPUPercent = cpuUsage
 
-	memStat, err := mem.VirtualMemory()
+	memStat, err := sysinfo.VirtualMemory()
 	if err != nil {
 		return common.NodeState{}, err
 	}
@@ -66,7 +59,7 @@ func GetNodeState() (common.NodeState, error) {
 	nodeState.FreeStorage, _ = GetFreeStorage()
 
 	// Get swap memory information
-	swapStat, err := mem.SwapMemory()
+	swapStat, err := sysinfo.SwapMemory()
 	if err == nil {
 		nodeState.SwapTotal = swapStat.Total
 		nodeState.SwapUsed = swapStat.Used
@@ -74,14 +67,14 @@ func GetNodeState() (common.NodeState, error) {
 	}
 
 	// Get CPU load average (1-minute average)
-	loadStat, err := load.Avg()
+	load1, err := sysinfo.LoadAvg()
 	if err == nil {
 		// Normalize load by number of CPUs (load average from 0 to 1)
-		nodeState.CpuLoadAvg = float32(loadStat.Load1 / float64(cpuCount))
+		nodeState.CpuLoadAvg = float32(load1 / float64(cpuCount))
 	}
 
 	// Get process counts
-	processes, err := process.Processes()
+	processes, err := proc.Processes()
 	if err == nil {
 		var procCounts struct {
 			total    uint32
@@ -93,31 +86,30 @@ func GetNodeState() (common.NodeState, error) {
 			threads  uint32
 		}
 
-		for _, proc := range processes {
+		for _, p := range processes {
 			procCounts.total++
 
 			// Get process status
-			status, err := proc.Status()
-			if err != nil || len(status) == 0 {
+			status, err := p.Status()
+			if err != nil {
 				continue
 			}
 
-			// Count by status (use first status string)
-			switch status[0] {
-			case "S":
+			switch status {
+			case proc.Sleeping:
 				procCounts.sleeping++
-			case "R":
+			case proc.Running:
 				procCounts.running++
-			case "Z":
+			case proc.Zombie:
 				procCounts.zombie++
-			case "T", "t":
+			case proc.Stopped, "t":
 				procCounts.stopped++
-			case "I":
+			case proc.Idle:
 				procCounts.idle++
 			}
 
 			// Count threads
-			numThreads, err := proc.NumThreads()
+			numThreads, err := p.NumThreads()
 			if err == nil {
 				procCounts.threads += uint32(numThreads)
 			}
@@ -140,7 +132,7 @@ func GetSystemInfo() (*dto.SystemInfo, error) {
 	hostInfo := &dto.SystemInfo{}
 
 	// Get host information
-	info, err := host.Info()
+	info, err := sysinfo.Host()
 	if err != nil {
 		return nil, err
 	}
@@ -150,22 +142,20 @@ func GetSystemInfo() (*dto.SystemInfo, error) {
 	hostInfo.NetHostName = info.Hostname
 
 	// Get CPU info
-	cpuInfo, err := cpu.Info()
+	cpuInfo, err := sysinfo.CPU()
 	if err != nil {
 		return nil, err
 	}
-	if len(cpuInfo) > 0 {
-		hostInfo.CpuModel = cpuInfo[0].ModelName
-		hostInfo.CpuVendor = cpuInfo[0].VendorID
-		hostInfo.CpuMhz = uint32(cpuInfo[0].Mhz)
-		hostInfo.CpuTotalCores = uint32(cpuInfo[0].Cores)
-	}
+	hostInfo.CpuModel = cpuInfo.ModelName
+	hostInfo.CpuVendor = cpuInfo.VendorID
+	hostInfo.CpuMhz = uint32(cpuInfo.Mhz)
+	hostInfo.CpuTotalCores = uint32(runtime.NumCPU())
 
 	// Get architecture
 	hostInfo.OsArch = getCpuArch(runtime.GOARCH)
 
 	// Get memory info
-	memInfo, err := mem.VirtualMemory()
+	memInfo, err := sysinfo.VirtualMemory()
 	if err != nil {
 		return nil, err
 	}

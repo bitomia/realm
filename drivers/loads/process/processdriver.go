@@ -8,17 +8,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 
 	"github.com/go-viper/mapstructure/v2"
-	process "github.com/shirou/gopsutil/v4/process"
 
 	configPkg "github.com/bitomia/realm/agent/config"
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/common/uuid"
 	"github.com/bitomia/realm/internal"
-	"github.com/bitomia/realm/internal/uuid"
+	"github.com/bitomia/realm/internal/proc"
 )
 
 const ProcessDriverID common.LoadDriverID = "process"
@@ -203,8 +202,8 @@ func StartProcess(repository common.DeploymentsRepository, deployment common.Dep
 			_ = cmd.Process.Kill()
 			return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to attach process group: %v", err))
 		}
-		if proc, err := process.NewProcess(int32(cmd.Process.Pid)); err == nil {
-			createTime, _ = proc.CreateTime()
+		if target, err := proc.New(int32(cmd.Process.Pid)); err == nil {
+			createTime, _ = target.CreateTime()
 		}
 	}
 
@@ -227,35 +226,35 @@ func StartProcess(repository common.DeploymentsRepository, deployment common.Dep
 }
 
 func (p *ProcessDriver) Stop(repository common.DeploymentsRepository, deployment common.Deployment) error {
-	var proc *process.Process
+	var target *proc.Process
 	var err error
 
 	if p.shallUseProcessName() {
 		name := filepath.Base(p.config.StartCmd)
-		proc, err = retrieveProcessByName(name)
+		target, err = retrieveProcessByName(name)
 	} else {
-		proc, err = retrieveProcess(deployment)
+		target, err = retrieveProcess(deployment)
 	}
 
 	if err != nil {
 		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Stop", "deployment", deployment.ID, "error", fmt.Errorf("process not found in store for deployment %s", deployment.ID))
 	}
 
-	if proc == nil {
+	if target == nil {
 		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Stop", "deployment", deployment.ID, "error", fmt.Errorf("process handle is nil for deployment %s", deployment.ID))
 	}
 
-	slog.Info("ProcessDriver.Stop", "msg", "stopping process", "deployment", deployment.ID, "pid", proc.Pid)
+	slog.Info("ProcessDriver.Stop", "msg", "stopping process", "deployment", deployment.ID, "pid", target.Pid)
 
-	if err := stopProcess(proc, p.StopSignal); err != nil {
-		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Stop", "deployment", deployment.ID, "error", fmt.Errorf("failed to stop process with PID %d: %w", proc.Pid, err))
+	if err := stopProcess(target, p.StopSignal); err != nil {
+		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Stop", "deployment", deployment.ID, "error", fmt.Errorf("failed to stop process with PID %d: %w", target.Pid, err))
 	}
 
 	return nil
 }
 
 func (p *ProcessDriver) Kill(repository common.DeploymentsRepository, deployment common.Deployment) error {
-	var proc *process.Process
+	var target *proc.Process
 	var err error
 
 	if !p.shallUseProcessName() {
@@ -264,23 +263,23 @@ func (p *ProcessDriver) Kill(repository common.DeploymentsRepository, deployment
 
 	if p.shallUseProcessName() {
 		name := filepath.Base(p.config.StartCmd)
-		proc, err = retrieveProcessByName(name)
+		target, err = retrieveProcessByName(name)
 	} else {
-		proc, err = retrieveProcess(deployment)
+		target, err = retrieveProcess(deployment)
 	}
 
 	if err != nil {
 		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Kill", "deployment", deployment.ID, "error", fmt.Errorf("process not found in store for deployment %s", deployment.ID))
 	}
 
-	if proc == nil {
+	if target == nil {
 		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Kill", "deployment", deployment.ID, "error", fmt.Errorf("process handle is nil for deployment %s", deployment.ID))
 	}
 
-	slog.Info("ProcessDriver.Kill", "msg", "killing process", "deployment", deployment.ID, "pid", proc.Pid)
+	slog.Info("ProcessDriver.Kill", "msg", "killing process", "deployment", deployment.ID, "pid", target.Pid)
 
-	if err := proc.Kill(); err != nil {
-		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Kill", "deployment", deployment.ID, "error", fmt.Errorf("failed to send signal to process with PID %d: %w", proc.Pid, err))
+	if err := target.Kill(); err != nil {
+		return common.SetDeploymentError(repository, deployment, "ProcessDriver.Kill", "deployment", deployment.ID, "error", fmt.Errorf("failed to send signal to process with PID %d: %w", target.Pid, err))
 	}
 
 	return nil
@@ -290,9 +289,9 @@ func (p *ProcessDriver) Deprovision(repository common.DeploymentsRepository, dep
 	slog.Info("ProcessDriver.Deprovision", "msg", "removing provisioned deployment", "deployment", deployment.ID)
 
 	if deployment.Status.StatusCode == common.DeploymentStatusError {
-		proc, _ := retrieveProcess(deployment)
-		if proc != nil {
-			_ = proc.Kill()
+		target, _ := retrieveProcess(deployment)
+		if target != nil {
+			_ = target.Kill()
 		}
 		if !p.shallUseProcessName() {
 			killDeploymentProcessGroup(deployment)
@@ -319,19 +318,19 @@ func (p *ProcessDriver) UpdateStatus(r common.DeploymentsRepository, d common.De
 		return status, nil
 	}
 
-	var proc *process.Process
+	var target *proc.Process
 	var err error
 
 	if p.shallUseProcessName() {
 		name := filepath.Base(p.config.StartCmd)
-		proc, err = retrieveProcessByName(name)
+		target, err = retrieveProcessByName(name)
 	} else {
-		proc, err = retrieveProcess(d)
+		target, err = retrieveProcess(d)
 	}
 
-	if err == process.ErrorProcessNotRunning {
+	if err == proc.ErrNotRunning {
 		status.StatusCode = common.DeploymentStatusStopped
-	} else if proc == nil {
+	} else if target == nil {
 		if err != nil {
 			// Only log error and continue to update as stopped
 			slog.Warn("ProcessDriver.UpdateStatus", "msg", "retrieve process failed", "error", err)
@@ -346,7 +345,7 @@ func (p *ProcessDriver) UpdateStatus(r common.DeploymentsRepository, d common.De
 	} else {
 		// Process might be running or defunct
 		// Status code is stopped if it's defunct
-		if defunct, _ := isDefunct(proc); defunct {
+		if defunct, _ := isDefunct(target); defunct {
 			status.StatusCode = common.DeploymentStatusStopped
 		} else {
 			status.StatusCode = common.DeploymentStatusRunning
@@ -419,7 +418,7 @@ func (p *ProcessDriver) ReadStderr(repository common.DeploymentsRepository, depl
 	return common.ReadFileAt(metadata.StderrPath, offset)
 }
 
-func retrieveProcess(deployment common.Deployment) (*process.Process, error) {
+func retrieveProcess(deployment common.Deployment) (*proc.Process, error) {
 	metadata, err := GetProcessMetadata(deployment)
 	if err != nil {
 		return nil, nil
@@ -446,8 +445,8 @@ func killDeploymentProcessGroup(deployment common.Deployment) {
 	}
 
 	// The pid might have been reused by an unrelated process
-	if proc, err := process.NewProcess(int32(metadata.Pid)); err == nil {
-		if createTime, err := proc.CreateTime(); err == nil && createTime != metadata.CreateTime {
+	if target, err := proc.New(int32(metadata.Pid)); err == nil {
+		if createTime, err := target.CreateTime(); err == nil && createTime != metadata.CreateTime {
 			return
 		}
 	}
@@ -455,8 +454,8 @@ func killDeploymentProcessGroup(deployment common.Deployment) {
 	group, err := common.OpenProcessGroup(processGroupName(deployment.ID), metadata.Pid)
 	if err != nil {
 		slog.Warn("ProcessDriver.killDeploymentProcessGroup", "msg", "process group not found, killing process tree", "deployment", deployment.ID, "error", err)
-		if proc, err := common.RetrieveProcess(metadata.Pid); err == nil {
-			for _, p := range common.ProcessTree(proc) {
+		if target, err := common.RetrieveProcess(metadata.Pid); err == nil {
+			for _, p := range common.ProcessTree(target) {
 				_ = p.Kill()
 			}
 		}
@@ -493,15 +492,12 @@ func GetProcessMetadata(d common.Deployment) (*ProcessEntryMetadata, error) {
 	return &metadata, nil
 }
 
-func isDefunct(p *process.Process) (bool, error) {
-	statuses, err := p.Status()
+func isDefunct(p *proc.Process) (bool, error) {
+	status, err := p.Status()
 	if err != nil {
 		return false, err
 	}
-	if slices.Contains(statuses, process.Zombie) {
-		return true, nil
-	}
-	return false, nil
+	return status == proc.Zombie, nil
 }
 
 func init() {

@@ -5,11 +5,11 @@ import (
 	"runtime"
 	"strings"
 
-	process "github.com/shirou/gopsutil/v4/process"
+	"github.com/bitomia/realm/internal/proc"
 )
 
-func retrieveProcessByName(name string) (*process.Process, error) {
-	procs, err := process.Processes()
+func retrieveProcessByName(name string) (*proc.Process, error) {
+	procs, err := proc.Processes()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list processes: %w", err)
 	}

@@ -9,10 +9,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	process "github.com/shirou/gopsutil/v4/process"
-
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/internal"
+	"github.com/bitomia/realm/internal/proc"
 )
 
 var (
@@ -41,11 +40,11 @@ func sendWMClose(pid int32) bool {
 	return found
 }
 
-func stopProcess(proc *process.Process, stopSignal *int) error {
-	if stopSignal != nil && *stopSignal == internal.WM_CLOSE && sendWMClose(proc.Pid) {
+func stopProcess(target *proc.Process, stopSignal *int) error {
+	if stopSignal != nil && *stopSignal == internal.WM_CLOSE && sendWMClose(target.Pid) {
 		return nil
 	}
-	return proc.Kill()
+	return target.Kill()
 }
 
 func newProcessGroup(cmd *exec.Cmd, groupName string) (*common.ProcessGroup, error) {

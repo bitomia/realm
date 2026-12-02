@@ -7,10 +7,10 @@ import (
 	cgroupstats "github.com/containerd/cgroups/v3/cgroup2/stats"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/errdefs"
-	"github.com/shirou/gopsutil/v4/cpu"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/internal/sysinfo"
 )
 
 func getCgroupMemLimit(memLimit float64) float64 {
@@ -80,7 +80,7 @@ func getContainersState(ctx context.Context, client *containerd.Client) (common.
 //   - client: Containerd client used to query container information
 //
 // Returns:
-//   - cpu.TimesStat: The final CPU statistics snapshot from the host system
+//   - sysinfo.CPUTimes: The final CPU statistics snapshot from the host system
 //   - float64: The overall node CPU usage percentage during the measurement interval
 //   - []dto.ContainerStateResponse: Slice containing resource usage stats for each container, including:
 //   - CPU usage (total, system, and user percentages)
@@ -88,30 +88,28 @@ func getContainersState(ctx context.Context, client *containerd.Client) (common.
 //   - error: Any error encountered during metric collection, nil on success
 //
 // Note: Memory statistics are point-in-time values from the second snapshot, not deltas.
-func CollectNodeState(ctx context.Context, client *containerd.Client) (cpu.TimesStat, float64, []common.ContainerState, error) {
+func CollectNodeState(ctx context.Context, client *containerd.Client) (sysinfo.CPUTimes, float64, []common.ContainerState, error) {
 	statsATime := time.Now()
 	statsA, err := getContainersState(ctx, client)
 	if err != nil {
-		return cpu.TimesStat{}, 0, nil, err
+		return sysinfo.CPUTimes{}, 0, nil, err
 	}
-	cpuStatsA, err := cpu.Times(false)
+	cpuStatA, err := sysinfo.Times()
 	if err != nil {
-		return cpu.TimesStat{}, 0, nil, err
+		return sysinfo.CPUTimes{}, 0, nil, err
 	}
-	cpuStatA := cpuStatsA[0]
 
 	time.Sleep(500 * time.Millisecond)
 	timeDelta := time.Since(statsATime)
 
 	statsB, err := getContainersState(ctx, client)
 	if err != nil {
-		return cpu.TimesStat{}, 0, nil, err
+		return sysinfo.CPUTimes{}, 0, nil, err
 	}
-	cpuStatsB, err := cpu.Times(false)
+	cpuStatB, err := sysinfo.Times()
 	if err != nil {
-		return cpu.TimesStat{}, 0, nil, err
+		return sysinfo.CPUTimes{}, 0, nil, err
 	}
-	cpuStatB := cpuStatsB[0]
 
 	var containers []common.ContainerState
 	for container, statB := range statsB {
@@ -139,7 +137,7 @@ func CollectNodeState(ctx context.Context, client *containerd.Client) (cpu.Times
 	return cpuStatB, cpuUsage, containers, nil
 }
 
-func GetCPUStat(s *cpu.TimesStat) (float64, float64) {
+func GetCPUStat(s *sysinfo.CPUTimes) (float64, float64) {
 	active := s.User + s.Nice + s.System
 	total := active + s.Idle
 	return active, total
