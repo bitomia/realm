@@ -18,11 +18,11 @@ import (
 	"time"
 
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/google/uuid"
 	"github.com/vishvananda/netlink"
 
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/internal"
+	"github.com/bitomia/realm/internal/uuid"
 )
 
 const MicroVMDriverID common.LoadDriverID = "microvm"

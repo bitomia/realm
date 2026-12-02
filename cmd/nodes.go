@@ -8,7 +8,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 
 	clientPkg "github.com/bitomia/realm/clients/go"
@@ -16,6 +15,7 @@ import (
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/common/dto"
 	"github.com/bitomia/realm/internal"
+	"github.com/bitomia/realm/internal/color"
 )
 
 func validateNodeArgs(cmd *cobra.Command, args []string) error {

@@ -1,34 +1,34 @@
 package agent
 
 import (
-	"github.com/gorilla/mux"
+	"net/http"
 
 	"github.com/bitomia/realm/agent/auth"
 	"github.com/bitomia/realm/agent/handlers"
 )
 
-func createBaseRoutes(router *mux.Router) {
-	router.HandleFunc("/version", handlers.VersionHandler).Methods("GET")
+func createBaseRoutes(router *http.ServeMux) {
+	router.HandleFunc("GET /version", handlers.VersionHandler)
 
-	router.Handle("/system", auth.WithAuth(handlers.GetSystemInfo)).Methods("GET")
+	router.Handle("GET /system", auth.WithAuth(handlers.GetSystemInfo))
 
-	router.Handle("/node", auth.WithAuth(handlers.GetNodeState)).Methods("GET")
-	router.Handle("/node/config", auth.WithAuth(handlers.GetNodeConfig)).Methods("GET")
-	router.Handle("/node/config", auth.WithAuth(handlers.LoadNodeConfig)).Methods("POST")
-	router.Handle("/node/config", auth.WithAuth(handlers.UnloadNodeConfig)).Methods("DELETE")
-	router.Handle("/node/poweron", auth.WithAuth(handlers.PowerOnNode)).Methods("POST")
-	router.Handle("/node/poweroff", auth.WithAuth(handlers.PowerOffNode)).Methods("POST")
-	router.Handle("/node/shutdown", auth.WithAuth(handlers.ShutdownNode)).Methods("POST")
-	router.Handle("/node/restart", auth.WithAuth(handlers.RestartNode)).Methods("POST")
+	router.Handle("GET /node", auth.WithAuth(handlers.GetNodeState))
+	router.Handle("GET /node/config", auth.WithAuth(handlers.GetNodeConfig))
+	router.Handle("POST /node/config", auth.WithAuth(handlers.LoadNodeConfig))
+	router.Handle("DELETE /node/config", auth.WithAuth(handlers.UnloadNodeConfig))
+	router.Handle("POST /node/poweron", auth.WithAuth(handlers.PowerOnNode))
+	router.Handle("POST /node/poweroff", auth.WithAuth(handlers.PowerOffNode))
+	router.Handle("POST /node/shutdown", auth.WithAuth(handlers.ShutdownNode))
+	router.Handle("POST /node/restart", auth.WithAuth(handlers.RestartNode))
 
-	router.Handle("/loads", auth.WithAuth(handlers.GetLoadsDeploymentsHandler)).Methods("GET")
-	router.Handle("/loads/{loadName}/start", auth.WithAuth(handlers.StartLoadDeploymentsHandler)).Methods("POST")
-	router.Handle("/loads/{loadName}/provision", auth.WithAuth(handlers.ProvisionLoadHandler)).Methods("POST")
-	router.Handle("/loads/{loadName}/deprovision", auth.WithAuth(handlers.DeprovisionLoadDeploymentsHandler)).Methods("POST")
-	router.Handle("/loads/{loadName}/stop", auth.WithAuth(handlers.StopLoadDeploymentsHandler)).Methods("POST")
-	router.Handle("/loads/{loadName}/kill", auth.WithAuth(handlers.KillLoadDeploymentsHandler)).Methods("POST")
-	router.Handle("/loads/{loadName}/stdout", auth.WithAuth(handlers.ReadLoadStdoutHandler)).Methods("GET")
-	router.Handle("/loads/{loadName}/stderr", auth.WithAuth(handlers.ReadLoadStderrHandler)).Methods("GET")
+	router.Handle("GET /loads", auth.WithAuth(handlers.GetLoadsDeploymentsHandler))
+	router.Handle("POST /loads/{loadName}/start", auth.WithAuth(handlers.StartLoadDeploymentsHandler))
+	router.Handle("POST /loads/{loadName}/provision", auth.WithAuth(handlers.ProvisionLoadHandler))
+	router.Handle("POST /loads/{loadName}/deprovision", auth.WithAuth(handlers.DeprovisionLoadDeploymentsHandler))
+	router.Handle("POST /loads/{loadName}/stop", auth.WithAuth(handlers.StopLoadDeploymentsHandler))
+	router.Handle("POST /loads/{loadName}/kill", auth.WithAuth(handlers.KillLoadDeploymentsHandler))
+	router.Handle("GET /loads/{loadName}/stdout", auth.WithAuth(handlers.ReadLoadStdoutHandler))
+	router.Handle("GET /loads/{loadName}/stderr", auth.WithAuth(handlers.ReadLoadStderrHandler))
 
-	router.Handle("/jobs", auth.WithAuth(handlers.RunJobHandler)).Methods("POST")
+	router.Handle("POST /jobs", auth.WithAuth(handlers.RunJobHandler))
 }

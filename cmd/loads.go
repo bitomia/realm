@@ -5,12 +5,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 
 	clientPkg "github.com/bitomia/realm/clients/go"
 	"github.com/bitomia/realm/cmd/log"
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/internal/color"
 )
 
 func validateLoadArgs(cmd *cobra.Command, args []string) error {

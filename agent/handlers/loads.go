@@ -5,13 +5,11 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/gorilla/mux"
-
 	"github.com/bitomia/realm/agent/api"
 )
 
 func StartLoadDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
-	loadName := mux.Vars(r)["loadName"]
+	loadName := r.PathValue("loadName")
 	slog.Info("handlers.StartLoadDeploymentsHandler", "loadName", loadName)
 
 	if err := api.StartLoadDeployments(loadName); err != nil {
@@ -23,7 +21,7 @@ func StartLoadDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func StopLoadDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
-	loadName := mux.Vars(r)["loadName"]
+	loadName := r.PathValue("loadName")
 	slog.Info("handlers.StopLoadDeploymentsHandler", "loadName", loadName)
 
 	if err := api.StopLoadDeployments(loadName); err != nil {
@@ -35,7 +33,7 @@ func StopLoadDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func KillLoadDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
-	loadName := mux.Vars(r)["loadName"]
+	loadName := r.PathValue("loadName")
 	slog.Info("handlers.KillLoadDeploymentsHandler", "loadName", loadName)
 
 	if err := api.KillLoadDeployments(loadName); err != nil {
@@ -60,7 +58,7 @@ func GetLoadsDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func ReadLoadStdoutHandler(w http.ResponseWriter, r *http.Request) {
-	loadName := mux.Vars(r)["loadName"]
+	loadName := r.PathValue("loadName")
 	slog.Info("handlers.ReadStdoutLoadHandler", "loadName", loadName)
 	if err := api.StreamLoadStdout(loadName, w); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
@@ -69,7 +67,7 @@ func ReadLoadStdoutHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func ReadLoadStderrHandler(w http.ResponseWriter, r *http.Request) {
-	loadName := mux.Vars(r)["loadName"]
+	loadName := r.PathValue("loadName")
 	slog.Info("handlers.ReadStderrLoadHandler", "loadName", loadName)
 	if err := api.StreamLoadStderr(loadName, w); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
@@ -78,7 +76,7 @@ func ReadLoadStderrHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func ProvisionLoadHandler(w http.ResponseWriter, r *http.Request) {
-	loadName := mux.Vars(r)["loadName"]
+	loadName := r.PathValue("loadName")
 
 	slog.Info("handlers.ProvisionLoadHandler", "loadName", loadName)
 
@@ -91,7 +89,7 @@ func ProvisionLoadHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func DeprovisionLoadDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
-	loadName := mux.Vars(r)["loadName"]
+	loadName := r.PathValue("loadName")
 
 	slog.Info("handlers.DeprovisionLoadDeploymentsHandler", "loadName", loadName)
 

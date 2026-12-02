@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/subosito/gotenv"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // resolveConfig reads YAML or JSON from r

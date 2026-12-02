@@ -199,10 +199,7 @@ func containerInfo(d dto.LoadDeployment) (name string, ip string) {
 
 // LoadsDependencies returns the edges of the loads dependency graph.
 func LoadsDependencies(cfg *config.Config) ([]LoadsDependency, error) {
-	adjacencyMap, err := cfg.GetLoadsGraph().AdjacencyMap()
-	if err != nil {
-		return nil, err
-	}
+	adjacencyMap := cfg.GetLoadsGraph().AdjacencyMap()
 
 	var dependencies []LoadsDependency
 	for _, from := range slices.Sorted(maps.Keys(adjacencyMap)) {

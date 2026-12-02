@@ -3,7 +3,7 @@ package common
 import (
 	"encoding/json"
 
-	"github.com/google/uuid"
+	"github.com/bitomia/realm/internal/uuid"
 )
 
 type DeploymentID = uuid.UUID

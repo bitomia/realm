@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 
 	clientPkg "github.com/bitomia/realm/clients/go"
 	"github.com/bitomia/realm/cmd/log"
+	"github.com/bitomia/realm/internal/color"
 )
 
 func printDrivers(kind string, entries []clientPkg.DriverEntry) {

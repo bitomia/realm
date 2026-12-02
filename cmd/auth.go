@@ -7,11 +7,11 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
 	clientPkg "github.com/bitomia/realm/clients/go"
+	"github.com/bitomia/realm/internal/color"
 )
 
 //nolint:unused

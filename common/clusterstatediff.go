@@ -8,9 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fatih/color"
 	"github.com/pmezard/go-difflib/difflib"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/bitomia/realm/internal/color"
 )
 
 type ChangeKind string
@@ -200,7 +201,7 @@ func PrintColoredDiff(diffs []string) {
 				inHeader = false
 				fmt.Println(color.CyanString(line))
 			case inHeader:
-				fmt.Println(color.New(color.Bold).Sprint(line))
+				fmt.Println(color.BoldString(line))
 			case strings.HasPrefix(line, "+"):
 				fmt.Println(color.GreenString(line))
 			case strings.HasPrefix(line, "-"):

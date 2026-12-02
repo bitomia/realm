@@ -7,8 +7,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/gorilla/mux"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/common/cloudinit"
@@ -45,9 +44,8 @@ func UnregisterNode(nodeName string) error {
 }
 
 func RequestHandler(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	nodeName := vars["nodeName"]
-	dataType := vars["dataType"]
+	nodeName := r.PathValue("nodeName")
+	dataType := r.PathValue("dataType")
 
 	slog.Info("cloudinit.RequestHandler", "node", nodeName, "data", dataType)
 
@@ -81,6 +79,9 @@ func RequestHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		data = ci.NetworkConfig
+	default:
+		http.NotFound(w, r)
+		return
 	}
 
 	var buf bytes.Buffer
@@ -99,12 +100,12 @@ func RequestHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes())
 }
 
-func Initialize(router *mux.Router) error {
+func Initialize(router *http.ServeMux) error {
 	if router == nil {
 		return fmt.Errorf("router cannot be nil on cloudinit.Initialize")
 	}
 
-	router.HandleFunc("/cloudinit/{nodeName}/{dataType:meta-data|user-data|network-config}", RequestHandler).Methods("GET")
+	router.HandleFunc("GET /cloudinit/{nodeName}/{dataType}", RequestHandler)
 
 	return nil
 }

@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dominikbraun/graph"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/bitomia/realm/internal/graph"
+	"github.com/bitomia/realm/internal/uuid"
 )
 
 type MockLoadDriver struct {
@@ -97,8 +98,8 @@ func createTestLoad(name, nodeName string, driverID LoadDriverID, driverConfig a
 	return load
 }
 
-func buildTestGraph(loads []*Load) (graph.Graph[string, string], map[string]*Load) {
-	g := graph.New(graph.StringHash, graph.Directed())
+func buildTestGraph(loads []*Load) (*graph.Graph, map[string]*Load) {
+	g := graph.New()
 	loadsMap := make(map[string]*Load)
 
 	for _, load := range loads {

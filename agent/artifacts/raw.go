@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/gorilla/mux"
 )
 
 func GetRawArtifactHandler(w http.ResponseWriter, r *http.Request) {
@@ -17,7 +15,7 @@ func GetRawArtifactHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := mux.Vars(r)["name"]
+	name := r.PathValue("name")
 	if strings.ContainsAny(name, `/\`) || !filepath.IsLocal(name) {
 		http.NotFound(w, r)
 		return

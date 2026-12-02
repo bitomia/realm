@@ -5,29 +5,24 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestJobsRouteIsRegistered(t *testing.T) {
-	router := mux.NewRouter()
+	router := http.NewServeMux()
 	createBaseRoutes(router)
 
-	var match mux.RouteMatch
-	require.True(t, router.Match(httptest.NewRequest(http.MethodPost, "/jobs", nil), &match),
-		"POST /jobs must be routed")
-	assert.NoError(t, match.MatchErr)
-	assert.NotNil(t, match.Handler)
+	_, pattern := router.Handler(httptest.NewRequest(http.MethodPost, "/jobs", nil))
+	assert.Equal(t, "POST /jobs", pattern, "POST /jobs must be routed")
 }
 
 func TestJobsRouteRejectsOtherMethods(t *testing.T) {
-	router := mux.NewRouter()
+	router := http.NewServeMux()
 	createBaseRoutes(router)
 
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
-		var match mux.RouteMatch
-		router.Match(httptest.NewRequest(method, "/jobs", nil), &match)
-		assert.ErrorIs(t, match.MatchErr, mux.ErrMethodMismatch, "%s /jobs must not be routed", method)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(method, "/jobs", nil))
+		assert.Equal(t, http.StatusMethodNotAllowed, w.Code, "%s /jobs must not be routed", method)
 	}
 }

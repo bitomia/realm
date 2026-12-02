@@ -7,10 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fatih/color"
-
 	"github.com/bitomia/realm/cmd/log"
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/internal/color"
 )
 
 // nodeUpdate is the rollout of the planned config on a node

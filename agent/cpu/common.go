@@ -4,10 +4,11 @@ import (
 	"context"
 	"time"
 
-	cgroupstats "github.com/containerd/cgroups/v2/stats"
+	cgroupstats "github.com/containerd/cgroups/v3/cgroup2/stats"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/errdefs"
 	"github.com/shirou/gopsutil/v4/cpu"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/bitomia/realm/common"
 )
@@ -49,7 +50,7 @@ func getContainersState(ctx context.Context, client *containerd.Client) (common.
 		}
 
 		var statsMetrics cgroupstats.Metrics
-		if err := statsMetrics.Unmarshal(metrics.Data.Value); err != nil {
+		if err := proto.Unmarshal(metrics.Data.Value, &statsMetrics); err != nil {
 			return nil, err
 		}
 		memUsage := getMemUsage(statsMetrics.Memory)

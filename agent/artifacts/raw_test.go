@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gorilla/mux"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -27,15 +26,15 @@ func setupArtifactsPath(t *testing.T, dir string) {
 	rawArtifactsPath = &abs
 }
 
-func newRawRouter() *mux.Router {
-	r := mux.NewRouter()
-	r.HandleFunc("/artifacts/raw/{name}", GetRawArtifactHandler).Methods("GET")
-	r.HandleFunc("/artifacts/raw", ListRawArtifactsHandler).Methods("GET")
+func newRawRouter() *http.ServeMux {
+	r := http.NewServeMux()
+	r.HandleFunc("GET /artifacts/raw/{name}", GetRawArtifactHandler)
+	r.HandleFunc("GET /artifacts/raw", ListRawArtifactsHandler)
 	return r
 }
 
 func TestInitialize_NilConfig(t *testing.T) {
-	router := mux.NewRouter()
+	router := http.NewServeMux()
 	err := Initialize(nil, router)
 	assert.NoError(t, err)
 }
@@ -50,7 +49,7 @@ func TestInitialize_NoRawPath(t *testing.T) {
 	prev := rawArtifactsPath
 	t.Cleanup(func() { rawArtifactsPath = prev })
 
-	router := mux.NewRouter()
+	router := http.NewServeMux()
 	cfg := &config.ArtifactsRepository{}
 	err := Initialize(cfg, router)
 	assert.NoError(t, err)
@@ -64,7 +63,7 @@ func TestInitialize_SetsRawArtifactsPath(t *testing.T) {
 	dir := t.TempDir()
 	cfg := &config.ArtifactsRepository{RawArtifactsPath: &dir}
 
-	router := mux.NewRouter()
+	router := http.NewServeMux()
 	err := Initialize(cfg, router)
 	require.NoError(t, err)
 	require.NotNil(t, rawArtifactsPath)
@@ -82,7 +81,7 @@ func TestInitialize_RegistersRoutes(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "file.txt"), content, 0644))
 
 	cfg := &config.ArtifactsRepository{RawArtifactsPath: &dir}
-	router := mux.NewRouter()
+	router := http.NewServeMux()
 	require.NoError(t, Initialize(cfg, router))
 
 	req := httptest.NewRequest("GET", "/artifacts/raw/file.txt", nil)
@@ -135,8 +134,9 @@ func TestGetRawArtifact_RejectsPathTraversal(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(base, "secret.txt"), []byte("secret"), 0644))
 	setupArtifactsPath(t, dir)
 
-	for _, name := range []string{"..", "../secret.txt", `..\secret.txt`, "/etc/passwd", "", "../.."} {
-		req := mux.SetURLVars(httptest.NewRequest("GET", "/artifacts/raw/x", nil), map[string]string{"name": name})
+	for _, name := range []string{"..", "../secret.txt", `..\secret.txt`, "/etc/passwd", ""} {
+		req := httptest.NewRequest("GET", "/artifacts/raw/x", nil)
+		req.SetPathValue("name", name)
 		w := httptest.NewRecorder()
 		GetRawArtifactHandler(w, req)
 

@@ -3,10 +3,9 @@ package golang
 import (
 	"fmt"
 
-	"github.com/fatih/color"
-
 	"github.com/bitomia/realm/cmd/log"
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/internal/color"
 )
 
 type loadStage string

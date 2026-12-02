@@ -8,10 +8,9 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/google/uuid"
-
 	"github.com/bitomia/realm/agent/config"
 	"github.com/bitomia/realm/internal"
+	"github.com/bitomia/realm/internal/uuid"
 )
 
 func GetAgentId() (string, error) {

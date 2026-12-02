@@ -3,9 +3,8 @@ package artifacts
 import (
 	"fmt"
 	"log/slog"
+	"net/http"
 	"path/filepath"
-
-	"github.com/gorilla/mux"
 
 	"github.com/bitomia/realm/agent/auth"
 	"github.com/bitomia/realm/common/config"
@@ -15,7 +14,7 @@ var (
 	rawArtifactsPath *string
 )
 
-func Initialize(cfg *config.ArtifactsRepository, router *mux.Router) error {
+func Initialize(cfg *config.ArtifactsRepository, router *http.ServeMux) error {
 	if cfg == nil {
 		return nil
 	}
@@ -33,11 +32,11 @@ func Initialize(cfg *config.ArtifactsRepository, router *mux.Router) error {
 		rawArtifactsPath = &absBase
 
 		if cfg.AuthRequired {
-			router.Handle("/artifacts/raw/{name}", auth.WithAuth(GetRawArtifactHandler)).Methods("GET")
-			router.Handle("/artifacts/raw", auth.WithAuth(ListRawArtifactsHandler)).Methods("GET")
+			router.Handle("GET /artifacts/raw/{name}", auth.WithAuth(GetRawArtifactHandler))
+			router.Handle("GET /artifacts/raw", auth.WithAuth(ListRawArtifactsHandler))
 		} else {
-			router.HandleFunc("/artifacts/raw/{name}", GetRawArtifactHandler).Methods("GET")
-			router.HandleFunc("/artifacts/raw", ListRawArtifactsHandler).Methods("GET")
+			router.HandleFunc("GET /artifacts/raw/{name}", GetRawArtifactHandler)
+			router.HandleFunc("GET /artifacts/raw", ListRawArtifactsHandler)
 		}
 
 		slog.Info("Artifacts raw repository enabled", "path", absBase, "auth_required", cfg.AuthRequired)

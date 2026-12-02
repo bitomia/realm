@@ -6,11 +6,11 @@ import (
 	"io"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/internal/uuid"
 )
 
 const MockLoadDriverID common.LoadDriverID = "mock_load_driver"

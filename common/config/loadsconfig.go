@@ -4,14 +4,13 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/dominikbraun/graph"
-
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/internal/graph"
 )
 
 var (
 	loadsConfig      map[string]*common.Load = make(map[string]*common.Load)
-	loadsConfigGraph graph.Graph[string, string]
+	loadsConfigGraph *graph.Graph
 )
 
 func ResetLoadsConfig() {
@@ -28,7 +27,7 @@ func newLoadConfig(loadName string, node *common.Node, driver common.LoadDriver)
 }
 
 func newLoadsConfigGraph() error {
-	loadsConfigGraph = graph.New(graph.StringHash, graph.Directed(), graph.Acyclic(), graph.PreventCycles())
+	loadsConfigGraph = graph.New()
 
 	allLoads := GetLoadsFromConfig()
 	for _, load := range allLoads {
@@ -58,6 +57,6 @@ func GetLoadsFromConfig(loadsFilter ...string) map[string]*common.Load {
 	return loads
 }
 
-func GetLoadsConfigGraph() graph.Graph[string, string] {
+func GetLoadsConfigGraph() *graph.Graph {
 	return loadsConfigGraph
 }

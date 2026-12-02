@@ -12,8 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gorilla/mux"
-
 	"github.com/bitomia/realm/agent/artifacts"
 	"github.com/bitomia/realm/agent/auth"
 	"github.com/bitomia/realm/agent/capabilities"
@@ -146,7 +144,7 @@ func Start(cfg *config.Config, purgeDB bool, onReady func()) {
 
 	auth.Initialize()
 
-	router := mux.NewRouter()
+	router := http.NewServeMux()
 	createBaseRoutes(router)
 
 	if err := artifacts.Initialize(&cfg.Agent.Artifacts, router); err != nil {
@@ -160,7 +158,6 @@ func Start(cfg *config.Config, purgeDB bool, onReady func()) {
 
 	var serverHandler http.Handler = router
 	if otel.Enabled() {
-		router.Use(otel.RouteMiddleware)
 		serverHandler = otel.NewHTTPHandler(router, "agent")
 	}
 

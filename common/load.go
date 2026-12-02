@@ -8,7 +8,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/dominikbraun/graph"
+	"github.com/bitomia/realm/internal/graph"
 )
 
 type Hash [32]byte
@@ -178,11 +178,8 @@ func (l *Load) ResolveReferences(nodes map[string]*Node, loads map[string]*Load,
 	return nil
 }
 
-func (l *Load) UpdateLoadChains(configGraph graph.Graph[string, string], loadsMap map[string]*Load) error {
-	adjacencyMap, err := configGraph.AdjacencyMap()
-	if err != nil {
-		return fmt.Errorf("failed to build chains for load %s: %w", l.Name, err)
-	}
+func (l *Load) UpdateLoadChains(configGraph *graph.Graph, loadsMap map[string]*Load) error {
+	adjacencyMap := configGraph.AdjacencyMap()
 	if _, exists := adjacencyMap[l.Name]; !exists {
 		return fmt.Errorf("failed to build chains for load %s: load not in graph", l.Name)
 	}

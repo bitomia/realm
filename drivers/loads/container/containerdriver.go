@@ -15,7 +15,6 @@ import (
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/containerd/errdefs"
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/google/uuid"
 
 	"github.com/bitomia/realm/agent/api"
 	"github.com/bitomia/realm/agent/capabilities"
@@ -25,6 +24,7 @@ import (
 	"github.com/bitomia/realm/agent/network"
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/common/dto"
+	"github.com/bitomia/realm/internal/uuid"
 )
 
 const ContainerDriverID common.LoadDriverID = "container"

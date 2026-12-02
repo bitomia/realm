@@ -13,12 +13,12 @@ import (
 	"sync"
 
 	"github.com/go-viper/mapstructure/v2"
-	"github.com/google/uuid"
 	process "github.com/shirou/gopsutil/v4/process"
 
 	configPkg "github.com/bitomia/realm/agent/config"
 	"github.com/bitomia/realm/common"
 	"github.com/bitomia/realm/internal"
+	"github.com/bitomia/realm/internal/uuid"
 )
 
 const ProcessDriverID common.LoadDriverID = "process"

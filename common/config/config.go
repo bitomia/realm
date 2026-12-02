@@ -9,9 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dominikbraun/graph"
-
 	"github.com/bitomia/realm/common"
+	"github.com/bitomia/realm/internal/graph"
 )
 
 var (
@@ -129,11 +128,11 @@ type Config struct {
 	NetworkConfig NetworkConfig `json:"-"`
 
 	// Processed state (populated during Init)
-	processedNodes map[string]*common.Node     `json:"-"`
-	processedJobs  map[string]*common.Job      `json:"-"`
-	processedLoads map[string]*common.Load     `json:"-"`
-	loadsGraph     graph.Graph[string, string] `json:"-"`
-	dataPathSet    bool                        `json:"-"`
+	processedNodes map[string]*common.Node `json:"-"`
+	processedJobs  map[string]*common.Job  `json:"-"`
+	processedLoads map[string]*common.Load `json:"-"`
+	loadsGraph     *graph.Graph            `json:"-"`
+	dataPathSet    bool                    `json:"-"`
 
 	MeshConfig *MeshConfig `json:"mesh,omitempty"`
 }
@@ -211,7 +210,7 @@ func (c *Config) GetClusterState() common.ClusterState {
 	return state
 }
 
-func (c *Config) GetLoadsGraph() graph.Graph[string, string] {
+func (c *Config) GetLoadsGraph() *graph.Graph {
 	return c.loadsGraph
 }
 

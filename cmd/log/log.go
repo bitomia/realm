@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/fatih/color"
+	"github.com/bitomia/realm/internal/color"
 )
 
 type LogLevel int
