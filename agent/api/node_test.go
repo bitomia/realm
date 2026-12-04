@@ -93,3 +93,36 @@ func TestSameLiveConfigComparesTimeoutAndRegistries(t *testing.T) {
 	moved.Url = "http://n2"
 	assert.False(t, moved.SameNodeStaticConfig(current))
 }
+
+func TestCheckStaleDeployments(t *testing.T) {
+	newNode := func(loads map[string]any) *common.Node {
+		node := &common.Node{Name: "n1", Driver: &fakeNodeDriver{}}
+		for name, config := range loads {
+			node.Loads = append(node.Loads, common.LoadConfig{Name: name, Node: node.Name, Driver: "fake_load_driver", DriverConfig: config})
+		}
+		return node
+	}
+	deployed := func(names ...string) []common.Deployment {
+		var deployments []common.Deployment
+		for _, name := range names {
+			deployments = append(deployments, common.Deployment{LoadName: name})
+		}
+		return deployments
+	}
+
+	current := newNode(map[string]any{"db": "v1"})
+
+	// Nothing deployed: any config can be loaded
+	assert.NoError(t, checkStaleDeployments(nil, newNode(map[string]any{"db": "v1"}), nil))
+	assert.NoError(t, checkStaleDeployments(current, newNode(map[string]any{"db": "v2"}), nil))
+
+	// A load added next to an unchanged deployed one
+	assert.NoError(t, checkStaleDeployments(current, newNode(map[string]any{"db": "v1", "web": "v1"}), deployed("db")))
+
+	// A deployed load which changed or left the config
+	assert.ErrorContains(t, checkStaleDeployments(current, newNode(map[string]any{"db": "v2", "web": "v1"}), deployed("db")), "still provisioned: db")
+	assert.ErrorContains(t, checkStaleDeployments(current, newNode(map[string]any{"web": "v1"}), deployed("db", "db")), "still provisioned: db")
+
+	// Deployments on an unconfigured node are left behind
+	assert.ErrorContains(t, checkStaleDeployments(nil, newNode(map[string]any{"db": "v1"}), deployed("db")), "still provisioned: db")
+}

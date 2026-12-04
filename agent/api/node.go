@@ -108,7 +108,7 @@ func CheckNodeConfig(node *common.Node) error {
 	return checkNodeConfig(db.NodesRepository, node)
 }
 
-func LoadNodeConfig(node *common.Node) error {
+func LoadNodeConfig(planned *common.Node) error {
 	db := db.GetDB()
 	if db == nil {
 		return fmt.Errorf("db not initialized")
@@ -117,27 +117,36 @@ func LoadNodeConfig(node *common.Node) error {
 	nodeConfigMutex.Lock()
 	defer nodeConfigMutex.Unlock()
 
-	// Deployments shall be deprovisioned before loading config
+	var current *common.Node
+	if entry, err := db.NodesRepository.GetSelf(); err == nil {
+		current = &entry.Node
+	} else if !errors.Is(err, common.ErrNodeNotConfigured) {
+		return fmt.Errorf("failed to get node config: %w", err)
+	}
+
+	// Load deployments with changes or deleted in the new config
+	// shall be deprovisioned first. If they are unchanged, they are kept
+	// and the load config operation can continue
 	deployments, err := db.DeploymentsRepository.GetAll()
 	if err != nil {
 		return fmt.Errorf("failed to get deployments: %w", err)
 	}
-	if len(deployments) > 0 {
-		return fmt.Errorf("cannot load node config: %d deployments still provisioned", len(deployments))
+	if err := checkStaleDeployments(current, planned, deployments); err != nil {
+		return fmt.Errorf("cannot load node config: %w", err)
 	}
 
 	// Loads are stored along with the node config, the client provisions them afterwards
-	if err := checkNodeConfig(db.NodesRepository, node); errors.Is(err, common.ErrNodeLiveConfigMismatch) || errors.Is(err, common.ErrNodeLoadsConfigMismatch) {
-		return db.NodesRepository.UpdateSelf(*node)
+	if err := checkNodeConfig(db.NodesRepository, planned); errors.Is(err, common.ErrNodeLiveConfigMismatch) || errors.Is(err, common.ErrNodeLoadsConfigMismatch) {
+		return db.NodesRepository.UpdateSelf(*planned)
 	} else if err != nil {
 		return err
 	}
 
-	if err := db.NodesRepository.SetSelf(*node); err != nil {
+	if err := db.NodesRepository.SetSelf(*planned); err != nil {
 		return err
 	}
-	otel.SetNodeName(node.Name)
-	slog.Info("Agent named", "node", node.Name)
+	otel.SetNodeName(planned.Name)
+	slog.Info("Agent named", "node", planned.Name)
 
 	return nil
 }
