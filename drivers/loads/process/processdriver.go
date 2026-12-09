@@ -64,7 +64,7 @@ func NewProcessDriver(c any) (common.LoadDriver, error) {
 	var stopSignal *int = nil
 	if config.StopSignal != nil {
 		if stopSignalAux, ok := internal.StringToSignal(*config.StopSignal); !ok {
-			return nil, fmt.Errorf("invalid StopSignal")
+			return nil, fmt.Errorf("invalid stop_signal %q", *config.StopSignal)
 		} else {
 			stopSignal = &stopSignalAux
 		}
@@ -94,7 +94,7 @@ func (c ProcessDriver) Info() common.LoadDriverInfo {
 
 func (p *ProcessDriver) verifyConfig() error {
 	if p.config.StartCmd == "" {
-		return fmt.Errorf("startCmd not specified")
+		return fmt.Errorf("start_cmd not specified")
 	}
 
 	return nil
