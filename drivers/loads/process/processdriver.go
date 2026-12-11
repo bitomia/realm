@@ -30,6 +30,8 @@ type ProcessConfig struct {
 	WorkingDir     *string `json:"working_dir,omitempty"`
 	StopSignal     *string `json:"stop_signal,omitempty"`
 	UseProcessName *bool   `json:"use_process_name,omitempty"`
+	// Interactive starts the process in the session of the logged in user (Windows only)
+	Interactive *bool `json:"interactive,omitempty"`
 }
 
 type ProcessDriver struct {
@@ -101,6 +103,10 @@ func (p *ProcessDriver) verifyConfig() error {
 }
 
 func (p *ProcessDriver) Provision(nodeDriver common.NodeDriver, repository common.DeploymentsRepository, loadName string) (common.DeploymentID, error) {
+	if p.isInteractive() && !interactiveSupported {
+		return uuid.Nil, fmt.Errorf("interactive is only supported on windows")
+	}
+
 	resolved, err := common.ResolveExecPath(p.config.StartCmd, p.config.WorkingDir)
 	if err != nil {
 		return uuid.Nil, err
@@ -146,11 +152,11 @@ func (p *ProcessDriver) Start(repository common.DeploymentsRepository, deploymen
 		processGroups.Store(deployment.ID, group)
 	}
 
-	err := StartProcess(repository, deployment, cmd, "ProcessDriver.Start", group)
+	wait, err := StartProcess(repository, deployment, cmd, "ProcessDriver.Start", group, p.isInteractive())
 
-	if cmd.Process != nil {
+	if wait != nil {
 		go func() {
-			_ = cmd.Wait()
+			_ = wait()
 			cmd.Stdout.(*os.File).Close()
 			cmd.Stderr.(*os.File).Close()
 			if group != nil {
@@ -167,10 +173,16 @@ func (p *ProcessDriver) Start(repository common.DeploymentsRepository, deploymen
 	return err
 }
 
-func StartProcess(repository common.DeploymentsRepository, deployment common.Deployment, cmd *exec.Cmd, caller string, group *common.ProcessGroup) error {
+type startedProcess struct {
+	process *os.Process
+	wait    func() error
+	inGroup bool
+}
+
+func StartProcess(repository common.DeploymentsRepository, deployment common.Deployment, cmd *exec.Cmd, caller string, group *common.ProcessGroup, interactive bool) (func() error, error) {
 	config := configPkg.Get()
 	if config == nil {
-		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", "cannot retrieve config")
+		return nil, common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", "cannot retrieve config")
 	}
 
 	stdoutPath := filepath.Join(config.DataPath, "logs", "ps", fmt.Sprintf("%s_stdout.log", deployment.LoadName))
@@ -178,51 +190,65 @@ func StartProcess(repository common.DeploymentsRepository, deployment common.Dep
 
 	stdoutFile, err := common.CreateLogFile(stdoutPath, 0755)
 	if err != nil {
-		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create output log file: %v", err))
+		return nil, common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create output log file: %v", err))
 	}
 
 	stderrFile, err := common.CreateLogFile(stderrPath, 0755)
 	if err != nil {
-		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create error log file: %v", err))
+		stdoutFile.Close()
+		return nil, common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to create error log file: %v", err))
 	}
 
 	cmd.Env = os.Environ()
 	cmd.Stdout = stdoutFile
 	cmd.Stderr = stderrFile
 
-	if err := cmd.Start(); err != nil {
-		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to start process: %v", err))
+	var started *startedProcess
+	if interactive {
+		slog.Info(caller, "msg", "starting interactive process", "deployment", deployment.ID)
+		started, err = startInteractive(cmd, group)
+	} else if err = cmd.Start(); err == nil {
+		slog.Info(caller, "msg", "non-interactive process started", "deployment", deployment.ID)		
+		started = &startedProcess{process: cmd.Process, wait: cmd.Wait}
 	}
+	if err != nil {
+		stdoutFile.Close()
+		stderrFile.Close()
+		return nil, common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to start process: %v", err))
+	}
+	pid := started.process.Pid
 
-	slog.Info(caller, "msg", "process started", "deployment", deployment.ID, "pid", cmd.Process.Pid)
+	slog.Info(caller, "msg", "process started", "deployment", deployment.ID, "pid", pid, "interactive", interactive)
 
 	var createTime int64
 	if group != nil {
-		if err := group.Attach(cmd.Process.Pid); err != nil {
-			_ = cmd.Process.Kill()
-			return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to attach process group: %v", err))
+		if !started.inGroup {
+			if err := group.Attach(pid); err != nil {
+				_ = started.process.Kill()
+				return started.wait, common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to attach process group: %v", err))
+			}
 		}
-		if target, err := proc.New(int32(cmd.Process.Pid)); err == nil {
+		if target, err := proc.New(int32(pid)); err == nil {
 			createTime, _ = target.CreateTime()
 		}
 	}
 
 	// Update metadata with PID and file paths
 	if err := common.UpdateDeploymentMetadata(repository, deployment.ID, func(metadata *ProcessEntryMetadata) error {
-		metadata.Pid = cmd.Process.Pid
+		metadata.Pid = pid
 		metadata.StdoutPath = stdoutPath
 		metadata.StderrPath = stderrPath
 		metadata.CreateTime = createTime
 		return nil
 	}); err != nil {
-		return common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to update metadata: %v", err))
+		return started.wait, common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to update metadata: %v", err))
 	}
 
 	if err := repository.UpdateStatus(deployment.ID, common.DeploymentStatus{StatusCode: common.DeploymentStatusRunning}); err != nil {
-		return err
+		return started.wait, err
 	}
 
-	return nil
+	return started.wait, nil
 }
 
 func (p *ProcessDriver) Stop(repository common.DeploymentsRepository, deployment common.Deployment) error {

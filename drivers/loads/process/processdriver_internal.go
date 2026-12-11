@@ -31,3 +31,7 @@ func retrieveProcessByName(name string) (*proc.Process, error) {
 func (p *ProcessDriver) shallUseProcessName() bool {
 	return p.config.UseProcessName != nil && *p.config.UseProcessName
 }
+
+func (p *ProcessDriver) isInteractive() bool {
+	return p.config.Interactive != nil && *p.config.Interactive
+}
