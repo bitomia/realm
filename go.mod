@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/bitomia/go-libzfs v0.0.0-20260127110600-d8079a3e86f4
-	github.com/bitomia/netplane/bindings/gonetplane v0.0.0-20261211115059-f37c15f678a7
+	github.com/bitomia/netplane/bindings/gonetplane v0.0.0-20261214125330-ba4ee701933b
 	github.com/containerd/cgroups/v3 v3.1.3
 	github.com/containerd/containerd/v2 v2.4.3
 	github.com/containerd/errdefs v1.0.0
@@ -91,5 +91,3 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc v1.86.0 // indirect
 )
-
-replace github.com/bitomia/netplane/bindings/gonetplane => ../netplane/bindings/gonetplane

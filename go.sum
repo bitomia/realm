@@ -6,6 +6,8 @@ github.com/Microsoft/hcsshim v0.15.0 h1:AWiHGf0+9f7cDcfhuU3zXORCAPmIOWzTYfHhcrMc
 github.com/Microsoft/hcsshim v0.15.0/go.mod h1:eStXUkML1Fmkgmwr6XHbYkBC1j7p2FA8ZtA9dyRMbts=
 github.com/bitomia/go-libzfs v0.0.0-20260127110600-d8079a3e86f4 h1:O+zkuyvm4jormfKHMMoElAKwBPjFHcvSw9tr95NpxMc=
 github.com/bitomia/go-libzfs v0.0.0-20260127110600-d8079a3e86f4/go.mod h1:6uXDxE7U4h2Hv1IOq6piQ//f6VEOfKalCw4vxGDVIHA=
+github.com/bitomia/netplane/bindings/gonetplane v0.0.0-20261214125330-ba4ee701933b h1:RFKEmKHMKxaA+xXrFjpMgAn2FkyWIGXTaab4Iw26ffg=
+github.com/bitomia/netplane/bindings/gonetplane v0.0.0-20261214125330-ba4ee701933b/go.mod h1:hv5AWnDb3OXgBP4I2Bd19x8cN5HezxMgjFK6iIK1o0M=
 github.com/cenkalti/backoff v2.2.1+incompatible h1:tNowT99t7UNflLxfYYSlKYsBpXdEet03Pg2g16Swow4=
 github.com/cenkalti/backoff v2.2.1+incompatible/go.mod h1:90ReRw6GdpyfrHakVjL/QHaoyV4aDUVVkXQJJJ3NXXM=
 github.com/cenkalti/backoff/v7 v7.0.3 h1:oJlXCmDgfNcGYViwioz1cZ1kHebejP4OLfJ/gqMQVWA=
