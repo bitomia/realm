@@ -82,3 +82,7 @@ func (g *ProcessGroup) Kill() error {
 func (g *ProcessGroup) Close() error {
 	return windows.CloseHandle(g.job)
 }
+
+func (g *ProcessGroup) AssignHandle(handle windows.Handle) error {
+	return windows.AssignProcessToJobObject(g.job, handle)
+}
