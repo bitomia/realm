@@ -438,6 +438,7 @@ func (c *ContainerDriver) UpdateStatus(r common.DeploymentsRepository, d common.
 			}
 		} else {
 			slog.Warn("ContainerDriver.UpdateStatus", "msg", "getting container status failed ", "deployment", d.ID, "err", err)
+			return common.DeploymentStatus{StatusCode: common.DeploymentStatusError, Reason: err.Error()}, nil
 		}
 	}
 
