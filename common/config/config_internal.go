@@ -11,6 +11,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -145,7 +146,7 @@ func unmarshalConfigHandler(in io.Reader) (*Config, error) {
 		DecodeHook: mapstructure.ComposeDecodeHookFunc(
 			mapstructure.TextUnmarshallerHookFunc(),
 			mapstructure.StringToTimeDurationHookFunc(),
-			mapstructure.StringToWeakSliceHookFunc(","),
+			stringToTrimmedSliceHookFunc(","),
 		),
 	})
 	if err != nil {
@@ -159,6 +160,22 @@ func unmarshalConfigHandler(in io.Reader) (*Config, error) {
 	config.dataPathSet = file["data_path"] != nil || dataPathEnv
 
 	return &config, nil
+}
+
+func stringToTrimmedSliceHookFunc(sep string) mapstructure.DecodeHookFunc {
+	return func(f reflect.Type, t reflect.Type, data any) (any, error) {
+		if f.Kind() != reflect.String || t.Kind() != reflect.Slice {
+			return data, nil
+		}
+
+		items := []string{}
+		for item := range strings.SplitSeq(data.(string), sep) {
+			if item = strings.TrimSpace(item); item != "" {
+				items = append(items, item)
+			}
+		}
+		return items, nil
+	}
 }
 
 func readInConfig(configFilePath string) (*Config, error) {
@@ -292,7 +309,6 @@ func readConfig(unmarshall func(in io.Reader) (*Config, error), in io.Reader, co
 		if _, err := newNodeConfig(nodeName, node, driver); err != nil {
 			return nil, err
 		}
-
 	}
 
 	// Check load uniqueness
@@ -319,9 +335,12 @@ func readConfig(unmarshall func(in io.Reader) (*Config, error), in io.Reader, co
 			return nil, fmt.Errorf("error building node driver '%s': %s", jobName, err.Error())
 		}
 
-		if _, err := newJobConfig(jobName, node, driver); err != nil {
+		job, err := newJobConfig(jobName, node, driver)
+		if err != nil {
 			return nil, err
 		}
+		job.Description = jobConfig.Description
+		job.Tags = jobConfig.Tags
 	}
 
 	// Populate loads
@@ -370,9 +389,12 @@ func readConfig(unmarshall func(in io.Reader) (*Config, error), in io.Reader, co
 			return nil, err
 		}
 
-		if _, err := newLoadConfig(loadName, node, driver); err != nil {
+		load, err := newLoadConfig(loadName, node, driver)
+		if err != nil {
 			return nil, err
 		}
+		load.Description = loadConfig.Description
+		load.Tags = loadConfig.Tags
 		allLoadDeps[loadName] = loadConfig
 	}
 

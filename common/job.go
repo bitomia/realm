@@ -7,13 +7,17 @@ import (
 )
 
 type Job struct {
-	Name   string
-	Node   *Node
-	Driver JobDriver
+	Name        string
+	Description string
+	Tags        []string
+	Node        *Node
+	Driver      JobDriver
 }
 
 type JobConfig struct {
 	Name         string      `json:"name"`
+	Description  string      `json:"description,omitempty"`
+	Tags         []string    `json:"tags,omitempty"`
 	Node         string      `json:"node"`
 	Driver       JobDriverID `json:"driver"`
 	DriverConfig any         `json:"driver_config"`
@@ -22,6 +26,8 @@ type JobConfig struct {
 func (j *Job) MarshalJSON() ([]byte, error) {
 	return json.Marshal(&JobConfig{
 		Name:         j.Name,
+		Description:  j.Description,
+		Tags:         j.Tags,
 		Node:         j.Node.Name,
 		Driver:       j.Driver.ID(),
 		DriverConfig: j.Driver.Config().DriverConfig,
@@ -39,6 +45,8 @@ func (j *Job) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	j.Name = aux.Name
+	j.Description = aux.Description
+	j.Tags = aux.Tags
 	j.Driver = driver
 
 	return nil
@@ -47,6 +55,8 @@ func (j *Job) UnmarshalJSON(data []byte) error {
 func (j *Job) Hash() [32]byte {
 	data, err := json.Marshal(JobConfig{
 		Name:         j.Name,
+		Description:  j.Description,
+		Tags:         j.Tags,
 		Node:         j.Node.Name,
 		Driver:       j.Driver.ID(),
 		DriverConfig: j.Driver.Config().DriverConfig,

@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/bitomia/realm/common/cloudinit"
 )
 
 type NodeConfig struct {
 	Name         string               `json:"name"`
+	Description  string               `json:"description,omitempty"`
+	Tags         []string             `json:"tags,omitempty"`
 	Url          string               `json:"url"`
 	Timeout      TimeoutConfig        `json:"timeout,omitempty"`
 	CloudInit    *cloudinit.CloudInit `json:"cloud_init,omitempty"`
@@ -20,13 +23,15 @@ type NodeConfig struct {
 }
 
 type Node struct {
-	Name       string
-	Url        string
-	Timeout    TimeoutConfig
-	CloudInit  *cloudinit.CloudInit
-	Registries []RegistryConfig
-	Driver     NodeDriver
-	Loads      []LoadConfig
+	Name        string
+	Description string
+	Tags        []string
+	Url         string
+	Timeout     TimeoutConfig
+	CloudInit   *cloudinit.CloudInit
+	Registries  []RegistryConfig
+	Driver      NodeDriver
+	Loads       []LoadConfig
 }
 
 func newNodeFromConfig(ctx NodeContext, config *NodeConfig) (*Node, error) {
@@ -46,6 +51,8 @@ func newNodeFromConfig(ctx NodeContext, config *NodeConfig) (*Node, error) {
 
 	var node Node
 	node.Name = config.Name
+	node.Description = config.Description
+	node.Tags = config.Tags
 	node.Url = agentURL
 	node.Timeout = config.Timeout.WithDefaults()
 	node.CloudInit = config.CloudInit
@@ -59,6 +66,8 @@ func newNodeFromConfig(ctx NodeContext, config *NodeConfig) (*Node, error) {
 func (n *Node) MarshalJSON() ([]byte, error) {
 	return json.Marshal(NodeConfig{
 		Name:         n.Name,
+		Description:  n.Description,
+		Tags:         n.Tags,
 		Url:          n.Url,
 		Timeout:      n.Timeout,
 		CloudInit:    n.CloudInit,
@@ -86,6 +95,8 @@ func (n *Node) UnmarshalJSON(data []byte) error {
 		return err
 	} else {
 		n.Name = naux.Name
+		n.Description = naux.Description
+		n.Tags = naux.Tags
 		n.Url = naux.Url
 		n.Timeout = naux.Timeout
 		n.CloudInit = naux.CloudInit
@@ -106,9 +117,11 @@ func (n *Node) SameNodeStaticConfig(other *Node) bool {
 		n.Driver.Config().Equal(other.Driver.Config())
 }
 
-// SameNodeLiveConfig tells whether both nodes hold the same timeout and registries
+// SameNodeLiveConfig tells whether both nodes hold the same description, tags, timeout and registries
 func (n *Node) SameNodeLiveConfig(other *Node) bool {
-	return n.Timeout == other.Timeout &&
+	return n.Description == other.Description &&
+		slices.Equal(n.Tags, other.Tags) &&
+		n.Timeout == other.Timeout &&
 		reflect.DeepEqual(n.Registries, other.Registries)
 }
 

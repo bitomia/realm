@@ -24,7 +24,7 @@ func newNodeConfig(nodeName string, node *common.NodeConfig, driver common.NodeD
 		return nil, err
 	}
 
-	nodesConfig[nodeName] = &common.Node{Name: nodeName, CloudInit: node.CloudInit, Registries: node.Registries, Url: agentURL, Timeout: node.Timeout.WithDefaults(), Driver: driver}
+	nodesConfig[nodeName] = &common.Node{Name: nodeName, Description: node.Description, Tags: node.Tags, CloudInit: node.CloudInit, Registries: node.Registries, Url: agentURL, Timeout: node.Timeout.WithDefaults(), Driver: driver}
 	return nodesConfig[nodeName], nil
 }
 

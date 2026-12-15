@@ -16,6 +16,8 @@ type LoadChain []*Load
 
 type LoadConfig struct {
 	Name           string       `json:"name"`
+	Description    string       `json:"description,omitempty"`
+	Tags           []string     `json:"tags,omitempty"`
 	Node           string       `json:"node"`
 	DependsOn      []string     `json:"depends_on"`
 	DependsOnJobs  []string     `json:"depends_on_jobs,omitempty"`
@@ -46,6 +48,8 @@ func (c LoadConfig) Hash() Hash {
 
 type Load struct {
 	Name          string
+	Description   string
+	Tags          []string
 	Node          *Node
 	DependsOn     []*Load
 	DependsOnJobs []*Job
@@ -75,6 +79,8 @@ func (l *Load) baseConfig() LoadConfig {
 	loads, jobs := l.GetDependencies()
 	return LoadConfig{
 		Name:          l.Name,
+		Description:   l.Description,
+		Tags:          l.Tags,
 		Node:          nodeName,
 		Driver:        l.Driver.ID(),
 		DriverConfig:  l.Driver.Config().DriverConfig,
@@ -124,6 +130,8 @@ func (l *Load) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	l.Name = aux.Name
+	l.Description = aux.Description
+	l.Tags = aux.Tags
 	l.Driver = driver
 
 	// Node, DependsOn and DependsOnJobs hold placeholders with only their names
