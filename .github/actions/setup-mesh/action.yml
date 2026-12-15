@@ -34,4 +34,4 @@ runs:
         SQLX_OFFLINE: "true"
         CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
         CC_x86_64_unknown_linux_musl: musl-gcc
-      run: cargo build --release -p netplane_client --lib --target x86_64-unknown-linux-musl
+      run: cargo build --release -p netplane-client --lib --target x86_64-unknown-linux-musl
