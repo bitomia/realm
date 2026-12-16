@@ -40,6 +40,8 @@ var runJob = &cobra.Command{
 		handle := func(result common.JobResult) {
 			if result.Err != nil {
 				log.Info("Job failed: %s", *result.Err)
+			} else if result.Stderr != nil {
+				log.Info("Job stderr: %s", *result.Stderr)
 			} else if result.Value != nil {
 				log.Info("Job result: %s", *result.Value)
 			}

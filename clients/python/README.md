@@ -72,14 +72,14 @@ for line in agent.stdout("web"):
     print(line)
 ```
 
-Run a job — results stream in as NDJSON, one dict per line, each carrying either
-`value` or `err`:
+Run a job — results stream in as NDJSON, one dict per line, each carrying one of
+`value`, `stderr` or `err`. Only `err` means the job failed:
 
 ```python
 for result in agent.run_job({"name": "hello", "driver": "hello"}):
     if "err" in result:
         raise RuntimeError(result["err"])
-    print(result["value"])
+    print(result.get("value", result.get("stderr")))
 ```
 
 Async works the same way:

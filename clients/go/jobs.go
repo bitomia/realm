@@ -50,17 +50,20 @@ func (c *Client) runJobDependencies(load *common.Load, executed map[string]bool)
 		}
 		executed[job.Name] = true
 
-		var errs []string
+		var errs, stderr []string
 		err := c.RunJob(job, func(result common.JobResult) {
 			if result.Err != nil {
 				errs = append(errs, *result.Err)
+			}
+			if result.Stderr != nil {
+				stderr = append(stderr, *result.Stderr)
 			}
 		})
 		if err != nil {
 			return fmt.Errorf("job %s failed: %w", job.Name, err)
 		}
 		if len(errs) > 0 {
-			return fmt.Errorf("job %s failed: %s", job.Name, strings.Join(errs, "; "))
+			return fmt.Errorf("job %s failed: %s", job.Name, strings.Join(append(stderr, errs...), "; "))
 		}
 	}
 	return nil

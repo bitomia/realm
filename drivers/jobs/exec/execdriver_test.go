@@ -51,11 +51,11 @@ func values(results []common.JobResult) []string {
 	return out
 }
 
-func errs(results []common.JobResult) []string {
+func stderrs(results []common.JobResult) []string {
 	var out []string
 	for _, r := range results {
-		if r.Err != nil {
-			out = append(out, *r.Err)
+		if r.Stderr != nil {
+			out = append(out, *r.Stderr)
 		}
 	}
 	return out
@@ -111,6 +111,19 @@ func TestEncodePowershellCommand(t *testing.T) {
 	assert.Equal(t, "YQBiAA==", encodePowershellCommand("ab"))
 }
 
+func TestExecDriverRunPowershellCleanStderr(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("uses powershell")
+	}
+
+	d := newExecDriver(t, map[string]any{"cmd": "Write-Progress -Activity test; echo hello"})
+	results, err := runExec(t, t.Context(), d)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hello"}, values(results))
+	assert.Empty(t, stderrs(results))
+}
+
 func TestExecDriverRunStreamsOutput(t *testing.T) {
 	skipOnWindows(t)
 
@@ -119,7 +132,10 @@ func TestExecDriverRunStreamsOutput(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"one", "two", "last"}, values(results))
-	assert.Equal(t, []string{"oops"}, errs(results))
+	assert.Equal(t, []string{"oops"}, stderrs(results))
+	for _, r := range results {
+		assert.Nil(t, r.Err)
+	}
 }
 
 func TestExecDriverRunPassesArguments(t *testing.T) {

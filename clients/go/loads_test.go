@@ -55,9 +55,12 @@ func TestClientStartLoadsRunsJobDependencies(t *testing.T) {
 		calls = append(calls, "job:"+req.Name)
 		writer := common.NewJobResultWriter(w)
 		if req.Name == "broken" {
+			_ = writer.WriteStderr("details")
 			_ = writer.WriteError("boom")
 			return
 		}
+		// Stderr output alone is not a failure
+		_ = writer.WriteStderr("progress")
 		_ = writer.WriteValue("done")
 	})
 	server := httptest.NewServer(mux)
@@ -90,7 +93,7 @@ func TestClientStartLoadsRunsJobDependencies(t *testing.T) {
 		client.StartLoads(map[string]*common.Load{"worker": worker}, func(load *common.Load, err error) {
 			startErr = err
 		})
-		assert.ErrorContains(t, startErr, "job broken failed: boom")
+		assert.ErrorContains(t, startErr, "job broken failed: details; boom")
 		assert.Equal(t, []string{"job:broken"}, calls)
 	})
 }

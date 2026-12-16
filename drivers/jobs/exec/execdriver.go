@@ -126,7 +126,7 @@ func (s *ExecDriver) Run(ctx context.Context, w common.JobResultWriter, args ...
 
 	var mu sync.Mutex
 	stdout := &lineWriter{mu: &mu, emit: w.WriteValue}
-	stderr := &lineWriter{mu: &mu, emit: w.WriteError}
+	stderr := &lineWriter{mu: &mu, emit: w.WriteStderr}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
@@ -205,7 +205,9 @@ func (s *ExecDriver) shellArgs(args []string) ([]string, error) {
 		if len(args) > 0 {
 			return nil, fmt.Errorf("arguments are not supported on windows")
 		}
-		return []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowershellCommand(s.config.Cmd)}, nil
+		// Progress records and errors are written to stderr as CLIXML by default
+		cmd := "$ProgressPreference='SilentlyContinue'; " + s.config.Cmd
+		return []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-OutputFormat", "Text", "-EncodedCommand", encodePowershellCommand(cmd)}, nil
 	}
 
 	return append([]string{"-c", s.config.Cmd, "sh"}, args...), nil

@@ -69,8 +69,9 @@ func (j *Job) Hash() [32]byte {
 }
 
 type JobResult struct {
-	Value *string `json:"value,omitempty"`
-	Err   *string `json:"err,omitempty"`
+	Value  *string `json:"value,omitempty"`
+	Stderr *string `json:"stderr,omitempty"`
+	Err    *string `json:"err,omitempty"`
 }
 
 type JobResultWriter struct {
@@ -96,6 +97,10 @@ func (j *JobResultWriter) Write(r JobResult) error {
 
 func (j *JobResultWriter) WriteValue(value string) error {
 	return j.Write(JobResult{Value: &value})
+}
+
+func (j *JobResultWriter) WriteStderr(value string) error {
+	return j.Write(JobResult{Stderr: &value})
 }
 
 func (j *JobResultWriter) WriteError(value string) error {

@@ -255,7 +255,8 @@ class Realm:
     def run_job(self, job: JsonDict) -> Iterator[JsonDict]:
         """Run a job, yielding each NDJSON result as the agent produces it.
 
-        Each result is ``{"value": ...}`` or ``{"err": ...}``.
+        Each result is ``{"value": ...}``, ``{"stderr": ...}`` or ``{"err": ...}``.
+        Only ``err`` means the job failed.
         """
         for line in self._stream_lines(ops.run_job(job)):
             if line.strip():
