@@ -20,7 +20,7 @@ type LoadConfig struct {
 	Tags           []string     `json:"tags,omitempty"`
 	Node           string       `json:"node"`
 	DependsOn      []string     `json:"depends_on"`
-	DependsOnJobs  []string     `json:"depends_on_jobs,omitempty"`
+	DependsOnJobs  []string     `json:"depends_on_jobs,omitempty" config:"-"`
 	Driver         LoadDriverID `json:"driver"`
 	DriverConfig   any          `json:"driver_config"`
 	StartChainHash string       `json:"start_chain_hash"`

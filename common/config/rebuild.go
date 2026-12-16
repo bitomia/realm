@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/bitomia/realm/common"
 )
 
 func (c *Config) WithLoad(name string, load common.LoadConfig) (*Config, error) {
+	// The config format lists the jobs in depends_on
+	load.DependsOn = slices.Concat(load.DependsOn, load.DependsOnJobs)
+	load.DependsOnJobs = nil
+
 	raw := *c
 	raw.Loads = make(LoadsConfig, len(c.Loads)+1)
 	maps.Copy(raw.Loads, c.Loads)

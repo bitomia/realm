@@ -112,6 +112,58 @@ loads:
 	assert.Equal(t, common.LoadChain{db, api}, api.StartChain)
 }
 
+func TestLoadDependsOnJobsRejectedInConfig(t *testing.T) {
+	_, err := readStubConfig(t, `
+nodes:
+  lab1:
+    url: http://lab1:9000
+    driver: stub-node
+jobs:
+  migrate:
+    node: lab1
+    driver: stub-job
+loads:
+  api:
+    node: lab1
+    driver: stub-load
+    depends_on_jobs: [migrate]
+`)
+	assert.ErrorContains(t, err, "has invalid keys: depends_on_jobs")
+}
+
+func TestWithLoadDependsOnJobs(t *testing.T) {
+	cfg, err := readStubConfig(t, `
+nodes:
+  lab1:
+    url: http://lab1:9000
+    driver: stub-node
+jobs:
+  migrate:
+    node: lab1
+    driver: stub-job
+loads:
+  db:
+    node: lab1
+    driver: stub-load
+`)
+	require.NoError(t, err)
+
+	var load common.LoadConfig
+	payload := `{"name":"api","node":"lab1","driver":"stub-load","depends_on":["db"],"depends_on_jobs":["migrate"]}`
+	require.NoError(t, json.Unmarshal([]byte(payload), &load))
+
+	newCfg, err := cfg.WithLoad("api", load)
+	require.NoError(t, err)
+	api := newCfg.GetLoads()["api"]
+	assert.Equal(t, []string{"db"}, api.GetConfig().DependsOn)
+	assert.Equal(t, []string{"migrate"}, api.GetConfig().DependsOnJobs)
+
+	// The dependencies survive later rebuilds
+	newCfg, err = newCfg.WithLoad("web", common.LoadConfig{Node: "lab1", Driver: "stub-load"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"migrate"}, newCfg.GetLoads()["api"].GetConfig().DependsOnJobs)
+}
+
 func TestCommaSeparatedTagsAreTrimmed(t *testing.T) {
 	cfg, err := readStubConfig(t, `
 nodes:

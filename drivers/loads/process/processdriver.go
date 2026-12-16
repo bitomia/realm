@@ -441,7 +441,7 @@ func (p *ProcessDriver) ReadStderr(repository common.DeploymentsRepository, depl
 func retrieveProcess(deployment common.Deployment) (*proc.Process, error) {
 	metadata, err := GetProcessMetadata(deployment)
 	if err != nil {
-		return nil, nil
+		return nil, err
 	}
 	if metadata.Pid == 0 {
 		return nil, nil

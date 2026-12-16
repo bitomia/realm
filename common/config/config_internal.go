@@ -140,7 +140,7 @@ func unmarshalConfigHandler(in io.Reader) (*Config, error) {
 
 	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		Result:           &config,
-		TagName:          "json",
+		TagName:          "config,json",
 		WeaklyTypedInput: true,
 		ErrorUnused:      true,
 		DecodeHook: mapstructure.ComposeDecodeHookFunc(
@@ -412,9 +412,6 @@ func readConfig(unmarshall func(in io.Reader) (*Config, error), in io.Reader, co
 			default:
 				load.DependsOn = append(load.DependsOn, &common.Load{Name: dep})
 			}
-		}
-		for _, dep := range allLoadDeps[loadName].DependsOnJobs {
-			load.DependsOnJobs = append(load.DependsOnJobs, &common.Job{Name: dep})
 		}
 		if err := load.ResolveReferences(nodesConfig, loadsConfig, jobsConfig); err != nil {
 			return nil, err
