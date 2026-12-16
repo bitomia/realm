@@ -87,7 +87,7 @@ func (w *WindowsDriver) PowerOn(_ *cloudinit.CloudInit) error {
 }
 
 func (w *WindowsDriver) PowerOff() error {
-	cmd := exec.Command(windowsShutdownCmd)
+	cmd := exec.Command(windowsShutdownCmd, "/s", "/t", "0")
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("failed to execute shutdown command: %w", err)
 	}
