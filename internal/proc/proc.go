@@ -21,14 +21,14 @@ type Process struct {
 	Pid int32
 }
 
-// New returns the process with the given pid, or ErrNotRunning if it doesn't exist
+// New returns the process with the given pid, or nil if it doesn't exist
 func New(pid int32) (*Process, error) {
 	exists, err := Exists(pid)
 	if err != nil {
 		return nil, err
 	}
 	if !exists {
-		return nil, ErrNotRunning
+		return nil, nil
 	}
 	return &Process{Pid: pid}, nil
 }
