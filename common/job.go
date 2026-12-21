@@ -70,7 +70,7 @@ func (j *Job) Hash() [32]byte {
 
 type JobResult struct {
 	Value  *string `json:"value,omitempty"`
-	Stderr *string `json:"stderr,omitempty"`
+	Stderr *string `json:"std_err,omitempty"`
 	Err    *string `json:"err,omitempty"`
 }
 
