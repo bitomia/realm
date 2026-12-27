@@ -222,7 +222,7 @@ func StartProcess(repository common.DeploymentsRepository, deployment common.Dep
 				return started.wait, common.SetDeploymentError(repository, deployment, caller, "deployment", deployment.ID, "error", fmt.Sprintf("Failed to attach process group: %v", err))
 			}
 		}
-		if target, err := proc.New(int32(pid)); err == nil {
+		if target, _ := proc.New(int32(pid)); target != nil {
 			createTime, _ = target.CreateTime()
 		}
 	}
@@ -348,29 +348,23 @@ func (p *ProcessDriver) UpdateStatus(r common.DeploymentsRepository, d common.De
 		target, err = retrieveProcess(d)
 	}
 
-	if err == proc.ErrNotRunning {
-		status.StatusCode = common.DeploymentStatusStopped
-	} else if target == nil {
-		if err != nil {
-			// Only log error and continue to update as stopped
-			slog.Warn("ProcessDriver.UpdateStatus", "msg", "retrieve process failed", "error", err)
-			status.StatusCode = common.DeploymentStatusStopped
-		} else {
-			// At this point, it is provisioned, running or stopped
-			// so it should transition only to stop if it was running
-			if d.Status.StatusCode == common.DeploymentStatusRunning {
-				status.StatusCode = common.DeploymentStatusStopped
-			}
-		}
-	} else {
-		// Process might be running or defunct
-		// Status code is stopped if it's defunct
-		if defunct, _ := isDefunct(target); defunct {
-			status.StatusCode = common.DeploymentStatusStopped
-		} else {
-			status.StatusCode = common.DeploymentStatusRunning
-		}
-	}
+    if err != nil {
+        status.StatusCode = common.DeploymentStatusStopped
+        slog.Error("ProcessDriver.UpdateStatus", "msg", "retrieve process failed", "error", err)
+        return common.DeploymentStatus{}, err
+    }
+    if target == nil && d.Status.StatusCode == common.DeploymentStatusRunning {
+        status.StatusCode = common.DeploymentStatusStopped
+    }
+    if target != nil {
+        // Process might be running or defunct
+        // Status code is stopped if it's defunct
+        if defunct, _ := isDefunct(target); defunct {
+            status.StatusCode = common.DeploymentStatusStopped
+        } else {
+            status.StatusCode = common.DeploymentStatusRunning
+        }
+    }
 
 	// Kill background processes left behind, e.g. when the process exited while the agent was down
 	if !p.shallUseProcessName() && d.Status.StatusCode == common.DeploymentStatusRunning && status.StatusCode == common.DeploymentStatusStopped {
@@ -465,7 +459,7 @@ func killDeploymentProcessGroup(deployment common.Deployment) {
 	}
 
 	// The pid might have been reused by an unrelated process
-	if target, err := proc.New(int32(metadata.Pid)); err == nil {
+	if target, _ := proc.New(int32(metadata.Pid)); target != nil {
 		if createTime, err := target.CreateTime(); err == nil && createTime != metadata.CreateTime {
 			return
 		}
@@ -474,7 +468,7 @@ func killDeploymentProcessGroup(deployment common.Deployment) {
 	group, err := common.OpenProcessGroup(processGroupName(deployment.ID), metadata.Pid)
 	if err != nil {
 		slog.Warn("ProcessDriver.killDeploymentProcessGroup", "msg", "process group not found, killing process tree", "deployment", deployment.ID, "error", err)
-		if target, err := common.RetrieveProcess(metadata.Pid); err == nil {
+		if target, _ := common.RetrieveProcess(metadata.Pid); target != nil {
 			for _, p := range common.ProcessTree(target) {
 				_ = p.Kill()
 			}
